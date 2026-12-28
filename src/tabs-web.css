@@ -1,5 +1,5 @@
 /* Codex Tabs in CodexHost Web. Loaded after tabs.css: the bar is a row of the conversation column, and colors come from the Web UI's own tokens. */
-#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs{--rt-fg:var(--dsw-alias-label-primary,#0f1115);--rt-muted:var(--dsw-alias-label-secondary,#61666b);--rt-hover:var(--dsw-alias-interactive-bg-hover,#2631480f);--rt-line:var(--dsw-alias-border-l2,#0000001a);--rt-ring:var(--dsw-alias-link,#4176e6);--rt-bg:var(--dsw-alias-bg-base,Canvas)}
+#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs{--rt-fg:var(--dsw-alias-label-primary,#0f1115);--rt-muted:var(--dsw-alias-label-secondary,#61666b);--rt-hover:var(--dsw-alias-interactive-bg-hover,#2631480f);--rt-line:var(--dsw-alias-border-l2,#0000001a);--rt-ring:var(--dsw-alias-link,#4176e6);--rt-bg:var(--dsw-alias-bg-base,Canvas);--rt-solid:var(--rt-bg);--rt-label2:var(--rt-muted)}
 .rt-web-slot{flex:none;position:relative;z-index:1;min-width:0}
 #ruoyu-chat-tabs{position:relative;padding:0;font-family:var(--dsw-font-family,inherit)}
 #ruoyu-chat-tabs .rt-main{height:37px;padding:0 12px}

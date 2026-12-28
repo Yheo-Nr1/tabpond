@@ -406,14 +406,14 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     disconnect() { this.live = false; }
   }
   const timers = [];
-  let nowMs = 1000;
+  let nowMs = 1000, computedOverride = {};
   const sandbox = {
     window: win, document: doc, navigator: { language: 'en', userAgent: 'Mozilla/5.0 (Macintosh)' },
     location: { href: host === 'web' ? 'http://127.0.0.1/' : 'app://-/index.html', origin: 'http://127.0.0.1' },
     URL, AbortController, MutationObserver: Obs, ResizeObserver: Obs, atob, TextDecoder,
     get localStorage() { return win.localStorage; },
     sessionStorage: { getItem: () => null, setItem: () => {} },
-    getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr' }),
+    getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr', ...computedOverride }),
     requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
     setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
     performance: { now: () => nowMs },
@@ -427,6 +427,7 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     get activeListeners() { return activeListeners; },
     failSetItem(times = 1) { failNextSet = times; },
     setStorageDown(on) { storageDown = !!on; },
+    setComputed(o) { computedOverride = o; },
     advanceTime(ms) { nowMs += ms; },
     triggerMutation(target) {
       const t = target || doc.querySelector('[data-cx-region="sidebar"]') || body;
@@ -1233,4 +1234,90 @@ test('CSS covers settings panel, project groups, and web media queries for reduc
   for (const sel of ['#ruoyu-chat-tabs-prefs', '--rt-prefs-bg', '--rt-prefs-blur', 'prefers-reduced-transparency:reduce', 'prefers-contrast:more']) {
     assert.ok(webCss.includes(sel), `tabs-web.css missing ${sel}`);
   }
+});
+
+test('Tone follows the app theme after it changes, never the bar\'s own resolved colors', () => {
+  const env = createStrictEnv({ host: 'ext', initialStore: { 'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 't1', title: 'T1' }]) } });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+    assert.equal(bar.dataset.tone, 'light');
+    env.doc.documentElement.setAttribute('data-theme', 'dark');
+    env.triggerMutation(env.doc.documentElement);
+    assert.equal(bar.dataset.tone, 'dark');
+    assert.equal(menu.dataset.tone, 'dark');
+    env.doc.documentElement.setAttribute('data-theme', 'light');
+    env.triggerMutation(env.doc.documentElement);
+    assert.equal(bar.dataset.tone, 'light');
+    // No explicit mark: the app's own background decides, in any color syntax Chromium returns.
+    env.doc.documentElement.removeAttribute('data-theme');
+    env.setComputed({ backgroundColor: 'oklab(0.18 0 0)', color: 'rgb(0, 0, 0)' });
+    env.triggerMutation(env.doc.documentElement);
+    assert.equal(bar.dataset.tone, 'dark');
+    // A transparent background falls through to the app's text color.
+    env.setComputed({ backgroundColor: 'rgba(0, 0, 0, 0)', color: 'color(srgb 0.1 0.1 0.1)' });
+    env.triggerMutation(env.doc.documentElement);
+    assert.equal(bar.dataset.tone, 'light');
+  } finally { dispose(); }
+});
+
+test('An open project menu follows another window: color, collapse label, and closes when the group goes', () => {
+  const shared = new Map([
+    ['ruoyu-horizontal-tabs:v1', JSON.stringify([{ id: 'a1', title: 'A1' }, { id: 'b1', title: 'B1' }])],
+    ['ruoyu-horizontal-tabs:v1:prefs', JSON.stringify({ groupByProject: true })],
+  ]);
+  const envA = createStrictEnv({ host: 'ext', sharedStore: shared });
+  const envB = createStrictEnv({ host: 'ext', sharedStore: shared });
+  for (const env of [envA, envB]) {
+    addDeskProject(env, 'pa', 'Alpha', [['a1', 'A1', false]]);
+    addDeskProject(env, 'pb', 'Beta', [['b1', 'B1', false]]);
+  }
+  const disposeA = envA.start(), disposeB = envB.start();
+  try {
+    const headA = envA.doc.querySelector('#ruoyu-chat-tabs .rt-list').children[0].querySelector('.rt-proj-head');
+    headA.dispatchEvent({ type: 'contextmenu', clientX: 220, clientY: 20, bubbles: true, preventDefault() {}, stopPropagation() {} });
+    const menu = envA.doc.querySelector('#ruoyu-chat-tabs-menu');
+    assert.equal(menu.hidden, false);
+    const checked = () => menu.querySelector('.rt-swatch[aria-checked="true"]')?.dataset.color;
+    const toggleLabel = () => menu.querySelectorAll('button').filter(b => !b.classList.contains('rt-swatch'))[0].textContent;
+    const before = checked();
+    const other = before === 'purple' ? 'cyan' : 'purple';
+    // Window B recolors and collapses Alpha.
+    envB.doc.querySelector('#ruoyu-chat-tabs .rt-list').children[0].querySelector('.rt-proj-head').click();
+    shared.set('ruoyu-horizontal-tabs:v1:project-colors', JSON.stringify({ pa: other }));
+    envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:project-colors', newValue: shared.get('ruoyu-horizontal-tabs:v1:project-colors') });
+    assert.equal(menu.hidden, false);
+    assert.equal(checked(), other);
+    envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:projects', newValue: shared.get('ruoyu-horizontal-tabs:v1:projects') });
+    assert.equal(toggleLabel(), 'Expand group');
+    // Grouping turned off elsewhere: the menu for a group that no longer shows closes.
+    shared.set('ruoyu-horizontal-tabs:v1:prefs', JSON.stringify({ groupByProject: false }));
+    envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:prefs', newValue: shared.get('ruoyu-horizontal-tabs:v1:prefs') });
+    assert.equal(menu.hidden, true);
+  } finally { disposeB(); disposeA(); }
+});
+
+test('Dragging right after a group opens stops its fade-in, and the fade never uses transform', () => {
+  const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
+  const kf = css.match(/@keyframes rt-proj-in\{([^}]*\})\}/)?.[1] || '';
+  assert.ok(kf && !/transform/.test(kf), 'rt-proj-in animates opacity only');
+  const env = createStrictEnv({ host: 'ext', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'a1', title: 'A1' }, { id: 'a2', title: 'A2' }]),
+    'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    'ruoyu-horizontal-tabs:v1:projects': JSON.stringify({ pa: true }),
+  } });
+  addDeskProject(env, 'pa', 'Alpha', [['a1', 'A1', false], ['a2', 'A2', false]]);
+  const dispose = env.start();
+  try {
+    const group = env.doc.querySelector('#ruoyu-chat-tabs .rt-list').children[0];
+    assert.ok(group.classList.contains('rt-proj-collapsed'));
+    group.querySelector('.rt-proj-head').click();
+    assert.ok(group.classList.contains('rt-proj-entering'));
+    const item = group.children[1];
+    item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 4, clientX: 260, clientY: 14, bubbles: true });
+    item.dispatchEvent({ type: 'pointermove', buttons: 1, pointerId: 4, clientX: 330, clientY: 14, screenX: 330, screenY: 14, bubbles: true });
+    assert.ok(!group.classList.contains('rt-proj-entering'), 'drag start ends the fade-in');
+    item.dispatchEvent({ type: 'pointerup', pointerId: 4, clientX: 330, clientY: 14, bubbles: true });
+  } finally { dispose(); }
 });

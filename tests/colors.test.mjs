@@ -41,3 +41,17 @@ test('stored colors drop bad keys and values', () => {
   assert.deepEqual({ ...t.restoreProjectColors('not json') }, {});
   assert.deepEqual({ ...t.restoreProjectColors(null) }, {});
 });
+
+test('colorLuminance reads the color forms Chromium returns and skips transparent ones', () => {
+  const near = (v, want) => assert.ok(Math.abs(v - want) < 0.02, `${v} vs ${want}`);
+  near(t.colorLuminance('rgb(255, 255, 255)'), 1);
+  near(t.colorLuminance('rgb(13 13 13)'), 0.05);
+  near(t.colorLuminance('color(srgb 0.9 0.9 0.9)'), 0.9);
+  near(t.colorLuminance('oklab(0.2 0.01 0)'), 0.2);
+  near(t.colorLuminance('oklch(92% 0 0)'), 0.92);
+  near(t.colorLuminance('lab(20 0 0)'), 0.2);
+  assert.equal(t.colorLuminance('rgba(0, 0, 0, 0)'), null);
+  assert.equal(t.colorLuminance('color(srgb 1 1 1 / 0.1)'), null);
+  assert.equal(t.colorLuminance('transparent'), null);
+  assert.equal(t.colorLuminance(undefined), null);
+});

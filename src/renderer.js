@@ -640,6 +640,24 @@
   const PROJECT_COLORS = Object.freeze(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange']);
   const PROJECT_COLOR_SET = new Set(PROJECT_COLORS);
   const AUTO_PROJECT_COLORS = PROJECT_COLORS.slice(1);
+  // Lightness (0–1) of a computed CSS color, or null when it cannot be read or is mostly
+  // transparent. Covers rgb()/rgba(), color(srgb …) and the lab/lch/oklab/oklch forms Chromium
+  // may return; for the lab families the L channel stands in for luminance.
+  function colorLuminance(value) {
+    const s = String(value || '').trim().toLowerCase();
+    const alphaOk = a => a === undefined || (a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a)) >= 0.5;
+    let m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+    if (m) return alphaOk(m[4]) ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : null;
+    m = s.match(/^color\(\s*(?:srgb|srgb-linear|display-p3)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/);
+    if (m) return alphaOk(m[4]) ? 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3] : null;
+    m = s.match(/^(ok)?(?:lab|lch)\(\s*([\d.]+)(%?)[^/)]*(?:\/\s*([\d.]+%?))?\s*\)$/);
+    if (m) {
+      if (!alphaOk(m[4])) return null;
+      const l = parseFloat(m[2]);
+      return m[3] ? l / 100 : m[1] ? l : l / 100;
+    }
+    return null;
+  }
   function hashProjectColor(pKey) {
     const s = String(pKey || '');
     let h = 2166136261;
@@ -804,7 +822,7 @@
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
     dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent,
-    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
+    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
   const OLD_UNTITLED = new Set(['未命名对话']);
@@ -1163,14 +1181,6 @@
         for (const k of projKeys) if (!live.has(k)) { delete collapsedProjects[k]; pruned = true; }
         if (pruned && !saveCollapsedProjects()) collapsedProjects = prev;
       }
-      const colorKeys = Object.keys(projectColors);
-      if (colorKeys.length > 200) {
-        const live = new Set(tabs.map(t => projectOf(t.id)?.key).filter(Boolean));
-        const prev = { ...projectColors };
-        let pruned = false;
-        for (const k of colorKeys) if (!live.has(k)) { delete projectColors[k]; pruned = true; }
-        if (pruned && !saveProjectColors()) projectColors = prev;
-      }
     }
   }
   // After the tab list or the lineage changed: every tab records its parent, a subthread tab gets
@@ -1456,17 +1466,51 @@
   const resized = new ResizeObserver(() => {
     if (web) { alignSub(); if (goneId) placeGone(); if (!prefsEl.hidden) placePrefs(); } else layout();
   });
-  // Light or dark, read from the text color the app gives the bar (its own theme variables), so
-  // project colors and light-dark() follow the app even where it sets no color-scheme.
+  // Light or dark comes from the app itself, never from the bar: the bar's own colors resolve
+  // through light-dark() under the color-scheme this sets, so reading them back would lock the
+  // first theme in. Explicit theme marks win; else the lightness of the app's own background or
+  // text; else the system setting.
   let tone = '';
+  const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+  function hostTone() {
+    const html = document.documentElement, body = document.body;
+    const dsDark = body?.getAttribute('data-ds-dark-theme');
+    if (dsDark != null && dsDark !== 'false') return 'dark';
+    for (const el of [html, body]) {
+      if (!el) continue;
+      const theme = el.getAttribute('data-theme');
+      if (theme === 'dark' || theme === 'light') return theme;
+      if (el.classList.contains('dark')) return 'dark';
+      if (el.classList.contains('light')) return 'light';
+    }
+    if (dsDark === 'false') return 'light';
+    const scheme = html && String(getComputedStyle(html).colorScheme || '').trim();
+    if (scheme === 'dark' || scheme === 'light') return scheme;
+    const main = web ? null : document.querySelector('[data-app-shell-main-surface]');
+    for (const el of [main, body, html]) {
+      if (!el) continue;
+      const lum = colorLuminance(getComputedStyle(el).backgroundColor);
+      if (lum != null) return lum < 0.5 ? 'dark' : 'light';
+    }
+    for (const el of [body, html]) {
+      if (!el) continue;
+      const lum = colorLuminance(getComputedStyle(el).color);
+      if (lum != null) return lum > 0.5 ? 'dark' : 'light';
+    }
+    return darkQuery?.matches ? 'dark' : 'light';
+  }
   function syncTone() {
-    const m = String(getComputedStyle(bar).color || '').match(/[\d.]+/g);
-    if (!m || m.length < 3) return;
-    const next = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2] > 140 ? 'dark' : 'light';
+    if (disposed) return;
+    const next = hostTone();
     if (next === tone) return;
     tone = next;
     for (const el of [bar, menu, prefsEl, ghost]) el.dataset.tone = tone;
   }
+  const toneWatch = new MutationObserver(syncTone);
+  for (const el of [document.documentElement, document.body]) {
+    if (el) toneWatch.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-ds-dark-theme'] });
+  }
+  darkQuery?.addEventListener?.('change', syncTone, opts);
   function layout() {
     if (disposed) return;
     syncTone();
@@ -1929,7 +1973,7 @@
       reveal(targetEl);
       if (subRoot && active !== subRoot) reveal(subAnchorEl(false));
     }
-    alignSub();
+    alignSub();    projMenuSync?.();
   }
   let lastSubIndent = '';
   function alignSub() {
@@ -2310,14 +2354,14 @@
   }
   // Where focus returns when the menu closes: what had it before (the composer after a mouse
   // right-click, the tab after Shift+F10), else the tab the menu was for, else the selected tab.
-  let menuFrom = null;
+  let menuFrom = null, projMenuSync = null;
   // Anchor menu transform-origin to the pointer/trigger point so it emerges from where clicked.
   function placeMenu(x, y) {
     menu.classList.remove('rt-menu-open');
     menu.setAttribute('role', 'menu');
     menu.hidden = false;
-    const r = menu.getBoundingClientRect();
-    const w = r.width || 180, h = r.height || 120;
+    // Layout size, not the box: the menu may still be scaled down from its last opening.
+    const w = menu.offsetWidth || 180, h = menu.offsetHeight || 120;
     const left = Math.max(4, Math.min(x, innerWidth - w - 4));
     const top = Math.max(4, Math.min(y, innerHeight - h - 4));
     menu.style.left = `${Math.round(left)}px`;
@@ -2379,11 +2423,20 @@
       closeIds(closingProject(tabs, lineage, liveBlk.items.map(e => e.id)));
     });
     menu.replaceChildren(swatches, hr, toggleBtn, closeBtn);
+    // Kept in step with the bar while open: another window may recolor, collapse or remove the group.
+    projMenuSync = () => {
+      const live = prefs.groupByProject && projectBlocks?.find(b => b.kind === 'project' && b.key === pKey);
+      if (!live || !projNodes.get(pKey)?.head?.isConnected) { hideMenu(menu.contains(document.activeElement)); return; }
+      const now = projectColorFor(pKey, projectColors);
+      for (const sw of swatches.querySelectorAll('.rt-swatch')) sw.setAttribute('aria-checked', String(sw.dataset.color === now));
+      toggleBtn.textContent = live.collapsed ? str.projMenuExpand : str.projMenuCollapse;
+    };
     placeMenu(x, y);
     (swatches.querySelector('[aria-checked="true"]') || toggleBtn)?.focus();
   }
   function tabMenu(id, x, y) {
     hidePrefs(false);
+    projMenuSync = null;
     const tab = tabById(id); if (!tab) return;
     const from = menu.hidden ? document.activeElement : menuFrom?.el;
     menuFrom = { id, el: from };
@@ -2501,7 +2554,7 @@
     const back = refocus && menu.contains(document.activeElement);
     if (sub) closeSub();
     menu.classList.remove('rt-menu-open');
-    menu.hidden = true; menu.removeAttribute('role'); menu.replaceChildren(); nativeAt = 0;
+    menu.hidden = true; menu.removeAttribute('role'); menu.replaceChildren(); nativeAt = 0; projMenuSync = null;
     if (back) restoreFocus(); else menuFrom = null;
   }
   // A press in the thread menu is left to it: it runs the item and closes, and the tab menu follows.
@@ -2597,6 +2650,8 @@
     // release there would never reach the page. Switch drag regions off until the drop.
     dom.mark(document.documentElement, 'dragging');
     bar.classList.add('rt-reordering');
+    // A group that just opened stops fading in: the lifted tabs must show at full strength.
+    for (const p of projNodes.values()) if (p.enterTimer) { clearTimeout(p.enterTimer); p.enterTimer = 0; p.wrap.classList.remove('rt-proj-entering'); }
     for (const el of d.els) { el.classList.remove('rt-settle'); el.classList.add('rt-lifted'); }
     const edge = 36, step = () => {
       if (drag !== d) return;
@@ -2776,7 +2831,7 @@
     if (drag) cancelAnimationFrame(drag.raf); drag = null;
     for (const p of projNodes.values()) clearTimeout(p.enterTimer);
     clearInterval(interval); clearInterval(subWatch); clearTimeout(timer); clearTimeout(subEnterTimer);
-    observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); resized.disconnect(); abort.abort();
+    observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); toneWatch.disconnect(); resized.disconnect(); abort.abort();
     for (const stop of unsubscribe) try { stop(); } catch {}
     unmark(document.documentElement, 'dragging'); unmark(spaced, 'space');
     hideGone(); hidePrefs(false); bar.remove(); menu.remove(); ghost.remove(); prefsEl.remove(); style?.remove(); slot?.dispose(); overlay?.dispose();
