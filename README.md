@@ -27,7 +27,7 @@ Codex keeps every thread in the sidebar. With four or five going at once, I kept
 It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser, and the CodexHost desktop app. Nothing in `/Applications` is modified.
 
 > [!NOTE]
-> **New in 1.10:** Click the outline duck button next to `+` to open the **tab bar settings** popover: turn on **Group by project** to cluster Row 1 main tabs by project with collapsible project headers (showing count and urgent state dot without changing saved tab order), toggle agent icons, `⌘1`–`⌘9` shortcuts, or drag-off pop-outs, and override the bar's language. Since 1.9: downward Row 2 subthread tabs with live discovery, in-header **Move back to main window**, phone remote opt-out, group chat tabs, archived/deleted recovery pages, **Thread options…**, and pop-out windows. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and standalone package.
+> **New in 1.10:** The duck button next to `+` opens the tab bar's settings. **Group by project** puts each project's tabs together under a header you can collapse, which then shows how many tabs it holds and the most urgent state; your saved tab order stays as it was. The same panel turns agent icons, `⌘1`–`⌘9` and drag-to-pop-out on or off, and picks the bar's language. Since 1.9: downward Row 2 subthread tabs with live discovery, in-header **Move back to main window**, phone remote opt-out, group chat tabs, archived/deleted recovery pages, **Thread options…**, and pop-out windows. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and standalone package.
 
 <p align="center">
   <img alt="CodexHost's app with the tab bar under the conversation header; a thread popped out into its own window sits beside it, showing only that conversation" src="assets/web-windows-cutout.png" width="860">
@@ -56,7 +56,7 @@ It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser,
   </tr>
   <tr>
     <td valign="top"><img src="assets/icons/dots-three-outline.svg" width="18" height="18" align="top">&nbsp; <b>Thread options</b><br><sub>Hover <b>Thread options…</b> in the tab menu and the sidebar's own menu opens beside it: rename, pin, archive and the rest. Works in the Codex desktop app and in CodexHost.</sub></td>
-    <td valign="top"><img src="assets/icons/translate.svg" width="18" height="18" align="top">&nbsp; <b>Settings &amp; project groups</b><br><sub>Click the duck button next to <kbd>+</kbd> to group Row 1 tabs by project (collapsible with urgent status), toggle agent icons, <kbd>⌘1</kbd>–<kbd>⌘9</kbd>, drag pop-out, or pick a language.</sub></td>
+    <td valign="top"><img src="assets/icons/translate.svg" width="18" height="18" align="top">&nbsp; <b>Speaks your language</b><br><sub>Follows the app's language, or pick one in the settings next to <kbd>+</kbd>. 20 languages built in; anything else falls back to English.</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="assets/icons/tree-structure.svg" width="18" height="18" align="top">&nbsp; <b>Subthread second row</b><br><sub>In CodexHost, delegations and handoffs group under their main thread and expand downward into Row 2, with live status bubbles and drag reorder. <kbd>⌘1</kbd>–<kbd>⌘9</kbd> stay on Row 1.</sub></td>

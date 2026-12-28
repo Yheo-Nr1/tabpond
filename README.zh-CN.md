@@ -27,7 +27,7 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
 三个地方都能用：Codex 桌面版、浏览器里的 CodexHost 网页版，以及 CodexHost 桌面版。`/Applications` 里的东西一样都不改。
 
 > [!NOTE]
-> **1.10 新功能：**点 `+` 左侧的小鸭子线条按钮可打开**标签栏设置**浮层：支持开启**按项目分组**（第一行同项目主对话归组、可点组头折叠并显示数量和最紧急状态点，不改变底层标签顺序）、开关 Agent 图标、`⌘1`–`⌘9` 快捷键与拖出开新窗口，以及手动切换界面语言。此前 1.7–1.9 已支持子对话向下展开第二行与实时发现、弹出窗口标题栏「放回主窗口」、手机遥控端自动避让、群聊标签、归档/已删对话恢复页与「对话选项…」；每个 [Release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) 都附带插件 zip 和独立安装包。
+> **1.10 新功能：**`+` 左边多了一个小鸭子按钮，点开是标签栏设置。打开**按项目分组**，同一项目的标签会排在一起，组头可以收起，收起后显示里面有几个标签和最紧急的状态；你存下的标签顺序不会变。这里还能开关 Agent 图标、`⌘1`–`⌘9` 和拖出新窗口，也能单独给标签栏选语言。此前 1.7–1.9 已支持子对话向下展开第二行与实时发现、弹出窗口标题栏「放回主窗口」、手机遥控端自动避让、群聊标签、归档/已删对话恢复页与「对话选项…」；每个 [Release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) 都附带插件 zip 和独立安装包。
 
 <p align="center">
   <img alt="CodexHost 里的标签栏在对话标题下面；旁边是拆出来的独立窗口，只显示这一个对话" src="assets/web-windows-cutout.png" width="860">
@@ -56,7 +56,7 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
   </tr>
   <tr>
     <td valign="top"><img src="assets/icons/dots-three-outline.svg" width="18" height="18" align="top">&nbsp; <b>对话选项</b><br><sub>鼠标移到标签菜单的「对话选项…」上，侧栏原本的菜单会在旁边弹出：重命名、置顶、归档都在里面。Codex 桌面版和 CodexHost 里都能用。</sub></td>
-    <td valign="top"><img src="assets/icons/translate.svg" width="18" height="18" align="top">&nbsp; <b>设置面板与按项目分组</b><br><sub>点 <kbd>+</kbd> 左侧小鸭子按钮可开启按项目分组（可折叠并显示数量与最紧急状态点）、开关 Agent 图标 / <kbd>⌘1</kbd>–<kbd>⌘9</kbd> / 拖出新窗口，或切换语言。</sub></td>
+    <td valign="top"><img src="assets/icons/translate.svg" width="18" height="18" align="top">&nbsp; <b>跟随语言</b><br><sub>界面语言跟着 App 设置走，也可以在 <kbd>+</kbd> 旁边的设置里单独选。内置 20 种语言，其他语言显示英文。</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="assets/icons/tree-structure.svg" width="18" height="18" align="top">&nbsp; <b>子对话第二行展开</b><br><sub>CodexHost 里的委派和交接子对话归在主对话下、向下展开为第二行，实时显示未点开的状态气泡并支持拖动排序；<kbd>⌘1</kbd>–<kbd>⌘9</kbd> 始终只切第一行主对话。</sub></td>
