@@ -1062,19 +1062,24 @@
   }
   function saveCollapsedProjects(changedKey, collapsed) {
     if (changedKey !== undefined) {
+      const prev = { ...collapsedProjects };
       const raw = readStore(projKey);
       const latest = raw !== null ? restoreCollapsedProjects(raw) : { ...collapsedProjects };
       if (collapsed) latest[changedKey] = true; else delete latest[changedKey];
+      const value = JSON.stringify(latest);
+      if (!writeStore(projKey, value)) { collapsedProjects = prev; return false; }
       collapsedProjects = latest;
-      const value = JSON.stringify(collapsedProjects);
-      if (writeStore(projKey, value)) savedProjects = value;
-      return;
+      savedProjects = value;
+      return true;
     }
     const value = JSON.stringify(collapsedProjects);
-    if (value !== savedProjects && writeStore(projKey, value)) savedProjects = value;
+    if (value === savedProjects) return true;
+    if (!writeStore(projKey, value)) return false;
+    savedProjects = value;
+    return true;
   }
   function toggleProject(pKey) {
-    saveCollapsedProjects(pKey, !collapsedProjects[pKey]);
+    if (!saveCollapsedProjects(pKey, !collapsedProjects[pKey])) return;
     render(); layout();
   }
   // A draft (CodexHost Web's new chat before its first message) has a tab but is never saved.
@@ -1093,9 +1098,10 @@
       const projKeys = Object.keys(collapsedProjects);
       if (projKeys.length > 100) {
         const live = new Set(tabs.map(t => projectOf(t.id)?.key).filter(Boolean));
+        const prev = { ...collapsedProjects };
         let pruned = false;
         for (const k of projKeys) if (!live.has(k)) { delete collapsedProjects[k]; pruned = true; }
-        if (pruned) saveCollapsedProjects();
+        if (pruned && !saveCollapsedProjects()) collapsedProjects = prev;
       }
     }
   }

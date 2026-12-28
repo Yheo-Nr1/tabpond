@@ -1204,6 +1204,15 @@ test('Multi-window collapsed projects: merge-on-save preserves other window fold
     envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:projects', newValue: shared.get('ruoyu-horizontal-tabs:v1:projects') });
     assert.ok(listA.children[0].classList.contains('rt-proj-collapsed'));
     assert.ok(!listA.children[1].classList.contains('rt-proj-collapsed'));
+    // Write failure on collapse/expand rolls back both memory and UI to pre-edit snapshot (even if read+write fail).
+    envB.failSetItem(1);
+    listB.children[1].querySelector('.rt-proj-head').click();
+    assert.ok(!listB.children[1].classList.contains('rt-proj-collapsed'), 'failed collapse must not leave UI collapsed');
+    eq(JSON.parse(shared.get('ruoyu-horizontal-tabs:v1:projects')), { pa: true });
+    envB.setStorageDown(true);
+    listB.children[0].querySelector('.rt-proj-head').click();
+    assert.ok(listB.children[0].classList.contains('rt-proj-collapsed'), 'failed expand under read+write failure keeps pa collapsed');
+    envB.setStorageDown(false);
   } finally {
     disposeC?.();
     disposeB();
