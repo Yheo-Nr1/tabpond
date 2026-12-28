@@ -425,8 +425,9 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
     get activeListeners() { return activeListeners; },
     failSetItem(times = 1) { failNextSet = times; },
     advanceTime(ms) { nowMs += ms; },
-    triggerMutation() {
-      for (const o of observers) if (o.live) o.cb([{ type: 'childList', target: body }]);
+    triggerMutation(target) {
+      const t = target || doc.querySelector('[data-cx-region="sidebar"]') || body;
+      for (const o of observers) if (o.live) o.cb([{ type: 'childList', target: t }]);
       const q = timers.splice(0);
       for (const fn of q) fn();
     },
@@ -496,8 +497,9 @@ test('projectFromWebSession treats workspaceId: null as explicit ungrouped even 
   // Unrendered workspaceId falls back to cwd basename ONLY for display name, still keyed by workspaceId!
   eq(m.projectFromWebSession({ id: 't3', workspaceId: 'ws-2', cwd: '/Users/a/fallback-repo/', isBlank: false }, names),
     { key: 'ws-2', name: 'fallback-repo' });
-  // No sidebar label and no cwd -> undefined (stay ungrouped rather than showing raw id).
-  assert.equal(m.projectFromWebSession({ id: 't4', workspaceId: 'ws-3', cwd: null, isBlank: false }, names), undefined);
+  // No sidebar label and no cwd -> returns { key, name: '' } so ID change evicts stale membership and renders flat until labeled.
+  eq(m.projectFromWebSession({ id: 't4', workspaceId: 'ws-3', cwd: null, isBlank: false }, names),
+    { key: 'ws-3', name: '' });
   // Blank draft session -> undefined.
   assert.equal(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names), undefined);
 });
@@ -803,12 +805,12 @@ test('Blocking 2 (Desktop): same-name projects keep distinct IDs, sidebar sectio
   }
 });
 
-test('Blocking 3 & 4 (Web): custom sections ignored, non-active thread moved to data-sidebar-group="" recent:<id> ungroups, folded workspace keeps project, and collapsing project preserves Row 2', () => {
+test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-ws fold, pagination), API ID change without label evicts old group and renders flat, workspaceId:null ungroups, and collapsing project preserves Row 2', () => {
   const initialTabs = JSON.stringify([
     { id: 'p1', title: 'Parent' },
     { id: 's1', title: 'Child', parent: 'p1' },
     { id: 'x1', title: 'Custom Section Thread' },
-    { id: 'f1', title: 'Folded WS Thread' },
+    { id: 'c1', title: 'Nested Child WS Thread' },
   ]);
   const env = createStrictEnv({
     host: 'web',
@@ -818,15 +820,24 @@ test('Blocking 3 & 4 (Web): custom sections ignored, non-active thread moved to 
       'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
     },
   });
-  const wsGrp = addWebWorkspace(env, 'ws-alpha', 'Alpha', [
+  const sidebar = env.doc.querySelector('[data-cx-region="sidebar"]');
+  // Scenario A: Recent (data-sidebar-group="") appears BEFORE workspace groups with the same threads.
+  const recentBefore = addWebWorkspace(env, '', '', [
+    { id: 'p1', title: 'Parent' },
+    { id: 'c1', title: 'Nested Child WS Thread' },
+  ]);
+  const wsAlpha = addWebWorkspace(env, 'ws-alpha', 'Alpha', [
     { id: 'p1', title: 'Parent' },
     { id: 's1', title: 'Child', parent: 'p1' },
   ]);
-  const wsFolded = addWebWorkspace(env, 'ws-beta', 'Beta', [
-    { id: 'f1', title: 'Folded WS Thread' },
+  // Nested workspace: ws-parent wraps ws-child (matching WorkspaceBrowser.tsx nested workspace groups).
+  const wsParent = addWebWorkspace(env, 'ws-parent', 'Parent WS', []);
+  const wsChild = addWebWorkspace(env, 'ws-child', 'Child WS', [
+    { id: 'c1', title: 'Nested Child WS Thread' },
   ]);
+  wsChild.remove();
+  wsParent.append(wsChild);
   // Custom section (like PinnedSection.tsx) carries role="group" + aria-label, outside [data-sidebar-group].
-  const sidebar = env.doc.querySelector('[data-cx-region="sidebar"]');
   const customSec = env.makeEl('div');
   customSec.setAttribute('role', 'group');
   customSec.setAttribute('aria-label', 'My Custom Section');
@@ -843,11 +854,11 @@ test('Blocking 3 & 4 (Web): custom sections ignored, non-active thread moved to 
     const bar = env.doc.querySelector('#ruoyu-chat-tabs');
     const list = bar.querySelector('.rt-list');
     const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
-    // p1 in Alpha, x1 ungrouped (custom section), f1 in Beta; Row 2 shows s1.
+    // Scenario A verified: p1 in Alpha (despite Recent appearing first), x1 ungrouped (custom section), c1 in Child WS; Row 2 shows s1.
     assert.equal(list.children.length, 3);
     assert.equal(list.children[0].dataset.project, 'ws-alpha');
     assert.equal(list.children[1].dataset.id, 'x1');
-    assert.equal(list.children[2].dataset.project, 'ws-beta');
+    assert.equal(list.children[2].dataset.project, 'ws-child');
     assert.equal(subBar.hidden, false);
     // Blocking 4: collapse Alpha while child s1 is active -> Row 2 MUST remain visible!
     const projHead = list.children[0].querySelector('.rt-proj-head');
@@ -861,24 +872,46 @@ test('Blocking 3 & 4 (Web): custom sections ignored, non-active thread moved to 
     assert.ok(env.doc.activeElement === projHead);
     projHead.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
     assert.ok(env.doc.activeElement === subOpen);
-    // Blocking 3: move NON-ACTIVE thread p1 out of expanded ws-alpha into data-sidebar-group="" with real rowKey recent:p1!
-    // Active session is x1 (NOT p1), so API fallback cannot mask DOM detection.
-    // Meanwhile fold ws-beta (aria-expanded="false", removing its session row) while f1 also appears in Recent -> f1 stays in Beta!
-    wsGrp.remove();
-    addWebWorkspace(env, 'ws-alpha', 'Alpha', []); // ws-alpha stays expanded, p1 no longer inside it
-    wsFolded.remove();
-    addWebWorkspace(env, 'ws-beta', 'Beta', [], { expanded: false }); // ws-beta folded in sidebar
-    addWebWorkspace(env, '', '', [{ id: 'p1', title: 'Parent' }, { id: 'f1', title: 'Folded WS Thread' }]);
+
+    // Scenario B (parent workspace folded) + Scenario C (project row paginated out while workspace stays expanded):
+    // 1. Fold ws-parent -> ws-child (and its session:c1 row) disappears from DOM completely while recent:c1 stays in Recent!
+    // 2. Paginate p1 out of expanded ws-alpha -> ws-alpha stays expanded with no session:p1 row while recent:p1 stays in Recent!
+    // 3. Also test Recent appearing AFTER workspace groups.
+    recentBefore.remove();
+    wsAlpha.remove();
+    wsParent.remove();
+    addWebWorkspace(env, 'ws-alpha', 'Alpha', []); // expanded, p1 paginated out
+    addWebWorkspace(env, 'ws-parent', 'Parent WS', [], { expanded: false }); // parent folded, ws-child unmounted
+    addWebWorkspace(env, '', '', [{ id: 'p1', title: 'Parent' }, { id: 'c1', title: 'Nested Child WS Thread' }]);
     env.setWebSession({ id: 'x1', title: 'Custom Section Thread', workspaceId: null, cwd: '/x', isBlank: false, isRemote: false, running: false });
-    const prefsEl = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
-    const grpIn = prefsEl.querySelector('#rt-pref-groupByProject');
-    grpIn.checked = false; grpIn.dispatchEvent({ type: 'change', bubbles: true });
-    grpIn.checked = true; grpIn.dispatchEvent({ type: 'change', bubbles: true });
-    // p1 was moved out -> ungrouped! x1 -> ungrouped! f1 (whose workspace Beta is folded) -> STILL grouped in Beta!
+    env.triggerWebChange();
+    env.triggerMutation();
+    // Neither p1 nor c1 may drop out of their workspaces!
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0].dataset.project, 'ws-alpha');
+    assert.equal(list.children[1].dataset.id, 'x1');
+    assert.equal(list.children[2].dataset.project, 'ws-child');
+
+    // Scenario D: API confirms p1 moved to a NEW workspaceId ('ws-new') whose title is NOT yet known (no header, cwd: null).
+    // Even though ws-alpha is folded in the bar, p1 MUST immediately leave ws-alpha and render flat!
+    env.setWebSession({ id: 'p1', title: 'Parent', workspaceId: 'ws-new', cwd: null, isBlank: false, isRemote: false, running: false });
+    env.triggerWebChange();
+    env.triggerMutation();
     assert.equal(list.children.length, 3);
     assert.equal(list.children[0].dataset.id, 'p1');
     assert.equal(list.children[1].dataset.id, 'x1');
-    assert.equal(list.children[2].dataset.project, 'ws-beta');
+    assert.equal(list.children[2].dataset.project, 'ws-child');
+    // Once ws-new's header appears in the sidebar, p1 immediately groups under ws-new!
+    addWebWorkspace(env, 'ws-new', 'Gamma', []);
+    env.triggerMutation();
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0].dataset.project, 'ws-new');
+    assert.equal(list.children[0].querySelector('.rt-proj-name').textContent, 'Gamma');
+    // Explicit workspaceId: null on active session (even with cwd) ungroups p1 immediately!
+    env.setWebSession({ id: 'p1', title: 'Parent', workspaceId: null, cwd: '/gamma', isBlank: false, isRemote: false, running: false });
+    env.triggerWebChange();
+    env.triggerMutation();
+    assert.equal(list.children[0].dataset.id, 'p1');
   } finally {
     dispose();
   }
@@ -975,18 +1008,34 @@ test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible cl
     env.triggerMutation();
     assert.ok(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1')).some(t => t.id === 'b3'), 'tab persisted on retry');
 
+    // Should-fix 4b: failed pref write reverts control & in-memory prefs to stored value so UI and storage never drift!
+    settingsBtn.click();
+    assert.equal(prefsEl.hidden, false);
     const beforePref = env.store.get('ruoyu-horizontal-tabs:v1:prefs');
     env.failSetItem(1);
     const scIn = prefsEl.querySelector('#rt-pref-shortcuts');
+    assert.equal(scIn.checked, true);
     scIn.checked = false; scIn.dispatchEvent({ type: 'change', bubbles: true });
     assert.equal(env.store.get('ruoyu-horizontal-tabs:v1:prefs'), beforePref, 'first pref write threw');
-    // Retry with same state -> must succeed because savedPrefs was NOT updated on the failed write!
-    scIn.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(scIn.checked, true, 'switch reverted to stored value on write failure');
+    // Even after subsequent refreshes, UI and storage remain consistent (both true).
+    env.triggerMutation();
+    env.triggerMutation();
+    assert.equal(scIn.checked, true);
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).shortcuts, true);
+    // Language select write failure also reverts to stored value.
+    const langSel = prefsEl.querySelector('#rt-pref-language');
+    assert.equal(langSel.value, 'auto');
+    env.failSetItem(1);
+    langSel.value = 'zh-CN'; langSel.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(langSel.value, 'auto', 'select reverted to stored value on write failure');
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).language, 'auto');
+    // Once storage succeeds again, toggling shortcuts off persists cleanly.
+    scIn.checked = false; scIn.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(scIn.checked, false);
     assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).shortcuts, false);
 
     // Should-fix 6: cross-window storage event updates savedPrefs cache so toggling back writes through!
-    settingsBtn.click();
-    assert.equal(prefsEl.hidden, false);
     const offByOtherWin = JSON.stringify({ groupByProject: false, showAgentIcons: true, shortcuts: false, dragToPopout: true, language: 'auto' });
     env.store.set('ruoyu-horizontal-tabs:v1:prefs', offByOtherWin);
     env.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:prefs', newValue: offByOtherWin });
