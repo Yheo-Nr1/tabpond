@@ -27,7 +27,7 @@ Codex keeps every thread in the sidebar. With four or five going at once, I kept
 It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser, and the CodexHost desktop app. Nothing in `/Applications` is modified.
 
 > [!NOTE]
-> **New in 1.10:** The duck button next to `+` opens the tab bar's settings. **Group by project** puts each project's tabs together under a header you can collapse, which then shows how many tabs it holds and the most urgent state; your saved tab order stays as it was. The same panel turns agent icons, `⌘1`–`⌘9` and drag-to-pop-out on or off, and picks the bar's language. Since 1.9: downward Row 2 subthread tabs with live discovery, in-header **Move back to main window**, phone remote opt-out, group chat tabs, archived/deleted recovery pages, **Thread options…**, and pop-out windows. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and standalone package.
+> **New in 1.10:** Tabs can sit in project groups, each project in its own color, like tab groups in Chrome. Click a group's name to fold it into one label that shows how many tabs it holds and the most urgent state; right-click the name to change the color or close the group. Grouping is off by default: turn it on in the settings behind the duck next to `+`, which also switch agent icons, `⌘1`–`⌘9` and drag-to-pop-out on or off and set the bar's language. The bar also follows the app between light and dark now. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and a standalone package.
 
 <p align="center">
   <img alt="CodexHost's app with the tab bar under the conversation header; a thread popped out into its own window sits beside it, showing only that conversation" src="assets/web-windows-cutout.png" width="860">
@@ -63,10 +63,28 @@ It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser,
     <td valign="top"><img src="assets/icons/tabs.svg" width="18" height="18" align="top">&nbsp; <b>Group chats &amp; recovery</b><br><sub>Group chats get tabs with live status and <b>Group chat options…</b>. Archived or deleted tabs show a clear page with one-click unarchive.</sub></td>
   </tr>
   <tr>
+    <td valign="top"><img src="assets/icons/folders.svg" width="18" height="18" align="top">&nbsp; <b>Project groups</b><br><sub>Tabs from the same project sit together in one of nine colors. Click the name to fold the group; right-click it to recolor it or close the group.</sub></td>
+    <td valign="top"><img src="assets/icons/duck.svg" width="18" height="18" align="top">&nbsp; <b>Settings</b><br><sub>The duck next to <kbd>+</kbd> turns project groups, agent icons, <kbd>⌘1</kbd>–<kbd>⌘9</kbd> and drag-to-pop-out on or off, and sets the language.</sub></td>
+  </tr>
+  <tr>
     <td valign="top"><img src="assets/icons/clock-counter-clockwise.svg" width="18" height="18" align="top">&nbsp; <b>Remembers your order</b><br><sub>Main tab order, expanded groups and Row 2 subthread order survive restarts.</sub></td>
     <td valign="top"><img src="assets/icons/shield-warning.svg" width="18" height="18" align="top">&nbsp; <b>App left untouched &amp; desktop-only</b><br><sub>The official signature stays intact and updates keep working. On CodexHost's phone remote, the plugin stays off automatically.</sub></td>
   </tr>
 </table>
+
+### Project groups
+
+Turn on **Group by project** in the settings and the tabs of each project line up together in that project's color. The color comes from the project and stays the same every time; right-click the group's name to pick another of the nine. Clicking the name folds the group into a single label with its tab count and the most urgent state, so a project that is waiting on you still shows it. Your saved tab order doesn't change, and turning grouping off puts every tab back where it was.
+
+Projects come from the sidebar: the project lists in the Codex desktop app, the workspaces in CodexHost. A thread the bar can't place stays ungrouped instead of landing in the wrong group.
+
+<p align="center">
+  <img alt="The tab bar in CodexHost with three project groups in blue, orange and green; the orange one is folded to its name, a count of 2 and an orange dot, and its right-click menu shows nine color swatches, Expand group and Close group" src="assets/web-projects-cutout.png" width="860">
+</p>
+
+<p align="center">
+  <img alt="The tab bar settings opened from the duck button next to +: switches for Group by project, Agent icons, ⌘1–⌘9 shortcuts and Drag off to pop out, and a Language menu set to Follow app" src="assets/web-settings-cutout.png" width="860">
+</p>
 
 ### In the Codex desktop app
 

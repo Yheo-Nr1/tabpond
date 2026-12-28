@@ -27,7 +27,7 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
 三个地方都能用：Codex 桌面版、浏览器里的 CodexHost 网页版，以及 CodexHost 桌面版。`/Applications` 里的东西一样都不改。
 
 > [!NOTE]
-> **1.10 新功能：**`+` 左边多了一个小鸭子按钮，点开是标签栏设置。打开**按项目分组**，同一项目的标签会排在一起，组头可以收起，收起后显示里面有几个标签和最紧急的状态；你存下的标签顺序不会变。这里还能开关 Agent 图标、`⌘1`–`⌘9` 和拖出新窗口，也能单独给标签栏选语言。此前 1.7–1.9 已支持子对话向下展开第二行与实时发现、弹出窗口标题栏「放回主窗口」、手机遥控端自动避让、群聊标签、归档/已删对话恢复页与「对话选项…」；每个 [Release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) 都附带插件 zip 和独立安装包。
+> **1.10 新功能：**标签可以按项目分组，一个项目一种颜色，和 Chrome 的标签分组一样。点组名，整组收成一个小标签，上面显示有几个标签和最紧急的状态；右键组名可以换颜色，或者把整组关掉。分组默认是关的，在 `+` 左边小鸭子打开的设置里打开。设置里还能开关 Agent 图标、`⌘1`–`⌘9` 和拖出新窗口，也能单独给标签栏选语言。另外，标签栏现在会跟着 App 切换浅色和深色。每个 [Release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) 都附带插件 zip 和独立安装包。
 
 <p align="center">
   <img alt="CodexHost 里的标签栏在对话标题下面；旁边是拆出来的独立窗口，只显示这一个对话" src="assets/web-windows-cutout.png" width="860">
@@ -63,10 +63,28 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
     <td valign="top"><img src="assets/icons/tabs.svg" width="18" height="18" align="top">&nbsp; <b>群聊标签与归档恢复</b><br><sub>群聊也有标签、实时状态和「群聊选项…」。已归档或已删除的标签会显示说明页，归档对话点一下即可恢复。</sub></td>
   </tr>
   <tr>
+    <td valign="top"><img src="assets/icons/folders.svg" width="18" height="18" align="top">&nbsp; <b>按项目分组</b><br><sub>同一项目的标签排在一起，九种颜色里各占一种。点组名收起，右键组名换颜色或关掉整组。</sub></td>
+    <td valign="top"><img src="assets/icons/duck.svg" width="18" height="18" align="top">&nbsp; <b>标签栏设置</b><br><sub><kbd>+</kbd> 左边的小鸭子：开关项目分组、Agent 图标、<kbd>⌘1</kbd>–<kbd>⌘9</kbd> 和拖出新窗口，也能选语言。</sub></td>
+  </tr>
+  <tr>
     <td valign="top"><img src="assets/icons/clock-counter-clockwise.svg" width="18" height="18" align="top">&nbsp; <b>记住顺序</b><br><sub>重启后主标签顺序、分组展开状态和第二行子对话排序都在。</sub></td>
     <td valign="top"><img src="assets/icons/shield-warning.svg" width="18" height="18" align="top">&nbsp; <b>不动 App 本体，手机端自动避让</b><br><sub>官方签名完好，App 照常更新；CodexHost 手机遥控端会自动禁用本插件。</sub></td>
   </tr>
 </table>
+
+### 按项目分组
+
+在设置里打开**按项目分组**，每个项目的标签会排在一起，用这个项目的颜色。颜色按项目来定，每次打开都一样；想换就右键组名，从九种里挑。点组名，整组收成一个小标签，显示有几个标签和最紧急的状态，项目里有对话在等你，收起来也看得见。你存下的标签顺序不会变，关掉分组，标签都回到原来的位置。
+
+项目信息取自侧栏：Codex 桌面版看侧栏的项目列表，CodexHost 看工作区。认不出属于哪个项目的对话不进任何组，免得分错。
+
+<p align="center">
+  <img alt="CodexHost 里的标签栏，有蓝、橙、绿三个项目分组；橙色那组收成了组名、数字 2 和一个橙点，右键菜单里是九个颜色、展开分组和关闭整组" src="assets/web-projects-cutout.png" width="860">
+</p>
+
+<p align="center">
+  <img alt="点 + 左边的小鸭子打开的标签栏设置：按项目分组、显示 Agent 图标、⌘1–⌘9 快捷键、拖出开新窗口四个开关，语言选的是跟随应用" src="assets/web-settings-cutout.png" width="860">
+</p>
 
 ### 在 Codex 桌面版里
 
