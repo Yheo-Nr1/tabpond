@@ -1,5 +1,5 @@
 /* Codex Tabs in CodexHost Web. Loaded after tabs.css: the bar is a row of the conversation column, and colors come from the Web UI's own tokens. */
-#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs{--rt-fg:var(--dsw-alias-label-primary,#0f1115);--rt-muted:var(--dsw-alias-label-secondary,#61666b);--rt-hover:var(--dsw-alias-interactive-bg-hover,#2631480f);--rt-line:var(--dsw-alias-border-l2,#0000001a);--rt-ring:var(--dsw-alias-link,#4176e6);--rt-bg:var(--dsw-alias-bg-base,Canvas);--rt-solid:var(--rt-bg);--rt-label2:var(--rt-muted)}
+#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs{--rt-fg:var(--dsw-alias-label-primary,#0f1115);--rt-muted:var(--dsw-alias-label-secondary,#61666b);--rt-hover:var(--dsw-alias-interactive-bg-hover,#2631480f);--rt-line:var(--dsw-alias-border-l2,#0000001a);--rt-ring:var(--dsw-alias-link,#4176e6);--rt-bg:var(--dsw-alias-bg-base,Canvas);--rt-solid:light-dark(#fff,#1e1e1e);--rt-solid-bg:linear-gradient(var(--rt-bg),var(--rt-bg)) var(--rt-solid);--rt-label2:var(--rt-muted)}
 .rt-web-slot{flex:none;position:relative;z-index:1;min-width:0}
 #ruoyu-chat-tabs{position:relative;padding:0;font-family:var(--dsw-font-family,inherit)}
 #ruoyu-chat-tabs .rt-main{height:37px;padding:0 12px}
@@ -64,8 +64,8 @@
 /* A group chat's summary island sits on the second row of the room's header, which the tab bar now follows: move it below the bar. */
 :has(>.rt-web-slot>#ruoyu-chat-tabs:not([hidden]))>[data-floating-summary-island="group"]:not([data-phone] *){margin-top:70px!important}
 :has(>.rt-web-slot>#ruoyu-chat-tabs[data-rows="2"]:not([hidden]))>[data-floating-summary-island="group"]:not([data-phone] *){margin-top:102px!important}
-@media(prefers-reduced-transparency:reduce){#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-bg,Canvas);--rt-prefs-blur:none}#ruoyu-chat-tabs-menu{--rt-menu-bg:var(--rt-bg,Canvas);--rt-menu-blur:none}#ruoyu-chat-tabs-ghost{background:var(--rt-bg,Canvas);-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1}}
-@media(prefers-contrast:more){#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{--rt-prefs-bg:var(--rt-bg,Canvas);--rt-prefs-blur:none;--rt-menu-bg:var(--rt-bg,Canvas);--rt-menu-blur:none;border:1px solid color-mix(in srgb,var(--rt-fg) 35%,transparent)}#ruoyu-chat-tabs-ghost{background:var(--rt-bg,Canvas);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid color-mix(in srgb,var(--rt-fg) 35%,transparent);opacity:1}}
+@media(prefers-reduced-transparency:reduce){#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-solid-bg);--rt-prefs-blur:none}#ruoyu-chat-tabs-menu{--rt-menu-bg:var(--rt-solid-bg);--rt-menu-blur:none}#ruoyu-chat-tabs-ghost{background:var(--rt-solid-bg);-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1}}
+@media(prefers-contrast:more){#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{--rt-prefs-bg:var(--rt-solid-bg);--rt-prefs-blur:none;--rt-menu-bg:var(--rt-solid-bg);--rt-menu-blur:none;border:1px solid color-mix(in srgb,var(--rt-fg) 35%,transparent)}#ruoyu-chat-tabs-ghost{background:var(--rt-solid-bg);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid color-mix(in srgb,var(--rt-fg) 35%,transparent);opacity:1}}
 /* CodexHost's phone layout has its own thread switcher: the bar stays out of it. The script removes
    the bar there; this only covers the moment between the layout switching and the script reacting. */
 [data-cx-region="app"][data-phone] :is(.rt-web-slot,#ruoyu-chat-tabs,#ruoyu-chat-tabs-gone,#ruoyu-chat-tabs-prefs){display:none!important}

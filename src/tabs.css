@@ -3,19 +3,19 @@
 #ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs{--rt-fg:var(--color-text-primary-ghost,#1f2328);--rt-muted:var(--color-text-secondary-ghost,#1f23287e);--rt-hover:var(--color-background-primary-ghost-hover,#1f23280e);--rt-line:var(--color-border,#1f232814);--rt-ring:var(--color-ring,#0969da);--rt-ease:var(--ease-enter-snappy,cubic-bezier(.22,1,.36,1));--rt-t-press:90ms;--rt-t-fast:150ms;--rt-t-med:220ms;--rt-active-bg:light-dark(color-mix(in srgb,var(--rt-fg) 7.5%,var(--rt-bg,#fff)),rgb(255 255 255/.13));--rt-active-in-group:light-dark(rgb(255 255 255/.93),rgb(255 255 255/.15));--rt-active-edge:light-dark(rgb(0 0 0/.07),rgb(255 255 255/.12));--rt-active-drop:light-dark(rgb(0 0 0/.07),rgb(0 0 0/.32));--rt-close-hover:color-mix(in srgb,var(--rt-fg) 11%,transparent);--rt-menu-bg:color-mix(in srgb,var(--rt-bg,Canvas) 88%,transparent);--rt-solid:light-dark(#fff,#1e1e1e);--rt-label2:light-dark(color-mix(in srgb,var(--rt-fg) 72%,transparent),var(--rt-muted));--rt-menu-blur:blur(20px) saturate(180%);font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
 :is(.dark,[data-theme="dark"]) :is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs):not([data-tone]),:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs)[data-tone=dark]{color-scheme:dark}
 :is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs)[data-tone=light]{color-scheme:light}
-#ruoyu-chat-tabs{--rt-gk-line:100%;--rt-gk-band:8%;--rt-gk-hover:12%;--rt-gk-anc:14%;--rt-gk-head:18%;--rt-gk-headh:26%;--rt-gk-headc:22%}
-:is(.dark,[data-theme="dark"]) #ruoyu-chat-tabs:not([data-tone]),#ruoyu-chat-tabs[data-tone=dark]{--rt-gk-line:72%;--rt-gk-band:13%;--rt-gk-hover:18%;--rt-gk-anc:20%;--rt-gk-head:26%;--rt-gk-headh:34%;--rt-gk-headc:30%}
+#ruoyu-chat-tabs{--rt-gk-line:100%;--rt-gk-band:8%;--rt-gk-hover:12%;--rt-gk-anc:14%;--rt-gk-head:18%;--rt-gk-headh:22%;--rt-gk-headc:22%}
+:is(.dark,[data-theme="dark"]) #ruoyu-chat-tabs:not([data-tone]),#ruoyu-chat-tabs[data-tone=dark]{--rt-gk-line:72%;--rt-gk-band:12%;--rt-gk-hover:17%;--rt-gk-anc:19%;--rt-gk-head:20%;--rt-gk-headh:24%;--rt-gk-headc:24%}
 /* Project colors: the nine Chrome tab-group hues as Apple system colors. --rt-gc draws the line,
    swatch and tints; --rt-gc-ink is the label on its tint, dark enough (light) or light enough (dark) to read. */
 :is(.rt-proj-group,.rt-swatch)[data-color=grey]{--rt-gc:light-dark(#8e8e93,#98989d);--rt-gc-ink:light-dark(#5b5b60,#c7c7cc)}
-:is(.rt-proj-group,.rt-swatch)[data-color=blue]{--rt-gc:light-dark(#007aff,#0a84ff);--rt-gc-ink:light-dark(#0058c7,#7cb8ff)}
-:is(.rt-proj-group,.rt-swatch)[data-color=red]{--rt-gc:light-dark(#ff3b30,#ff453a);--rt-gc-ink:light-dark(#ad1009,#ff8a82)}
-:is(.rt-proj-group,.rt-swatch)[data-color=yellow]{--rt-gc:light-dark(#ffcc00,#ffd60a);--rt-gc-ink:light-dark(#8a5a00,#ffd60a)}
-:is(.rt-proj-group,.rt-swatch)[data-color=green]{--rt-gc:light-dark(#34c759,#30d158);--rt-gc-ink:light-dark(#18742f,#5fe07f)}
-:is(.rt-proj-group,.rt-swatch)[data-color=pink]{--rt-gc:light-dark(#ff2d55,#ff375f);--rt-gc-ink:light-dark(#a80d32,#ff8aa3)}
-:is(.rt-proj-group,.rt-swatch)[data-color=purple]{--rt-gc:light-dark(#af52de,#bf5af2);--rt-gc-ink:light-dark(#7c34a8,#d79cff)}
-:is(.rt-proj-group,.rt-swatch)[data-color=cyan]{--rt-gc:light-dark(#30b0c7,#40c8e0);--rt-gc-ink:light-dark(#0b6f82,#6fdcee)}
-:is(.rt-proj-group,.rt-swatch)[data-color=orange]{--rt-gc:light-dark(#ff9500,#ff9f0a);--rt-gc-ink:light-dark(#a84a00,#ffb547)}
+:is(.rt-proj-group,.rt-swatch)[data-color=blue]{--rt-gc:light-dark(#007aff,#0a84ff);--rt-gc-ink:light-dark(#0054bf,#7cb8ff)}
+:is(.rt-proj-group,.rt-swatch)[data-color=red]{--rt-gc:light-dark(#ff3b30,#ff453a);--rt-gc-ink:light-dark(#ad1009,#ff9b94)}
+:is(.rt-proj-group,.rt-swatch)[data-color=yellow]{--rt-gc:light-dark(#ffcc00,#ffd60a);--rt-gc-ink:light-dark(#8a5a00,#ffdf41)}
+:is(.rt-proj-group,.rt-swatch)[data-color=green]{--rt-gc:light-dark(#34c759,#30d158);--rt-gc-ink:light-dark(#18742f,#6fe38b)}
+:is(.rt-proj-group,.rt-swatch)[data-color=pink]{--rt-gc:light-dark(#ff2d55,#ff375f);--rt-gc-ink:light-dark(#a80d32,#ff90a8)}
+:is(.rt-proj-group,.rt-swatch)[data-color=purple]{--rt-gc:light-dark(#af52de,#bf5af2);--rt-gc-ink:light-dark(#7c34a8,#d9a1ff)}
+:is(.rt-proj-group,.rt-swatch)[data-color=cyan]{--rt-gc:light-dark(#30b0c7,#40c8e0);--rt-gc-ink:light-dark(#0b6b7d,#76deef)}
+:is(.rt-proj-group,.rt-swatch)[data-color=orange]{--rt-gc:light-dark(#ff9500,#ff9f0a);--rt-gc-ink:light-dark(#a14700,#ffc369)}
 #ruoyu-chat-tabs{position:fixed;z-index:45;display:flex;flex-direction:column;box-sizing:border-box;border-bottom:1px solid var(--rt-line);color:var(--rt-fg);font:430 13px/18px var(--font-sans,-apple-system,BlinkMacSystemFont,sans-serif);letter-spacing:-.006em;-webkit-app-region:no-drag;overflow:hidden;user-select:none;-webkit-user-select:none;--rt-band:color-mix(in srgb,var(--rt-fg) 4%,transparent)}
 #ruoyu-chat-tabs *{-webkit-user-drag:none}
 #ruoyu-chat-tabs[hidden]{display:none!important}

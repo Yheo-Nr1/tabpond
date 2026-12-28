@@ -1321,3 +1321,28 @@ test('Dragging right after a group opens stops its fade-in, and the fade never u
     item.dispatchEvent({ type: 'pointerup', pointerId: 4, clientX: 330, clientY: 14, bubbles: true });
   } finally { dispose(); }
 });
+
+test('An idle project menu writes nothing on re-render, so the page observer cannot loop', () => {
+  const env = createStrictEnv({ host: 'ext', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'a1', title: 'A1' }]),
+    'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+  } });
+  addDeskProject(env, 'pa', 'Alpha', [['a1', 'A1', false]]);
+  const dispose = env.start();
+  try {
+    const head = env.doc.querySelector('#ruoyu-chat-tabs .rt-list').children[0].querySelector('.rt-proj-head');
+    head.dispatchEvent({ type: 'contextmenu', clientX: 220, clientY: 20, bubbles: true, preventDefault() {}, stopPropagation() {} });
+    const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+    assert.equal(menu.hidden, false);
+    let writes = 0;
+    for (const b of menu.querySelectorAll('button')) {
+      let text = b.textContent;
+      Object.defineProperty(b, 'textContent', { get: () => text, set: v => { writes++; text = v; }, configurable: true });
+      const set = b.setAttribute.bind(b);
+      b.setAttribute = (k, v) => { writes++; set(k, v); };
+    }
+    for (let i = 0; i < 5; i++) env.triggerMutation();
+    assert.equal(menu.hidden, false);
+    assert.equal(writes, 0);
+  } finally { dispose(); }
+});

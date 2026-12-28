@@ -831,7 +831,6 @@
   let collapsedProjects = restoreCollapsedProjects(readStore(projKey));
   let savedProjects = '';
   let projectColors = restoreProjectColors(readStore(projColorKey));
-  let savedProjectColors = '';
   let str = {}, lang = '';
   function localize() {
     const pick = pickLang(document.documentElement.lang || navigator.language || 'en', prefs.language);
@@ -1137,23 +1136,14 @@
     savedProjects = value;
     return true;
   }
+  // Merges only this project's color into the latest stored map, so other windows' choices stay.
   function saveProjectColors(changedKey, color) {
-    if (changedKey !== undefined) {
-      const prev = { ...projectColors };
-      const raw = readStore(projColorKey);
-      const latest = raw !== null ? restoreProjectColors(raw) : { ...projectColors };
-      if (color && PROJECT_COLOR_SET.has(color)) latest[changedKey] = color;
-      else delete latest[changedKey];
-      const value = JSON.stringify(latest);
-      if (!writeStore(projColorKey, value)) { projectColors = prev; return false; }
-      projectColors = latest;
-      savedProjectColors = value;
-      return true;
-    }
-    const value = JSON.stringify(projectColors);
-    if (value === savedProjectColors) return true;
-    if (!writeStore(projColorKey, value)) return false;
-    savedProjectColors = value;
+    const raw = readStore(projColorKey);
+    const latest = raw !== null ? restoreProjectColors(raw) : { ...projectColors };
+    if (color && PROJECT_COLOR_SET.has(color)) latest[changedKey] = color;
+    else delete latest[changedKey];
+    if (!writeStore(projColorKey, JSON.stringify(latest))) return false;
+    projectColors = latest;
     return true;
   }
   function toggleProject(pKey) {
@@ -1362,14 +1352,13 @@
   }, { capture: true, signal: abort.signal });
   window.addEventListener('resize', () => { if (!prefsEl.hidden) placePrefs(); }, opts);
   window.addEventListener('storage', e => {
-    if (e.key === null) { saved = savedGroups = savedSubOrder = savedPrefs = savedProjects = savedProjectColors = ''; }
+    if (e.key === null) { saved = savedGroups = savedSubOrder = savedPrefs = savedProjects = ''; }
     if (e.key === null || e.key === projKey) {
       savedProjects = typeof e.newValue === 'string' ? e.newValue : '';
       collapsedProjects = restoreCollapsedProjects(e.newValue);
       if (e.key === projKey) { render(); layout(); return; }
     }
     if (e.key === null || e.key === projColorKey) {
-      savedProjectColors = typeof e.newValue === 'string' ? e.newValue : '';
       projectColors = restoreProjectColors(e.newValue);
       if (e.key === projColorKey) { render(); layout(); return; }
     }
@@ -2428,8 +2417,13 @@
       const live = prefs.groupByProject && projectBlocks?.find(b => b.kind === 'project' && b.key === pKey);
       if (!live || !projNodes.get(pKey)?.head?.isConnected) { hideMenu(menu.contains(document.activeElement)); return; }
       const now = projectColorFor(pKey, projectColors);
-      for (const sw of swatches.querySelectorAll('.rt-swatch')) sw.setAttribute('aria-checked', String(sw.dataset.color === now));
-      toggleBtn.textContent = live.collapsed ? str.projMenuExpand : str.projMenuCollapse;
+      // Writes only on change: the bar watches the page, so a needless write would re-render it again.
+      for (const sw of swatches.querySelectorAll('.rt-swatch')) {
+        const want = String(sw.dataset.color === now);
+        if (sw.getAttribute('aria-checked') !== want) sw.setAttribute('aria-checked', want);
+      }
+      const label = live.collapsed ? str.projMenuExpand : str.projMenuCollapse;
+      if (toggleBtn.textContent !== label) toggleBtn.textContent = label;
     };
     placeMenu(x, y);
     (swatches.querySelector('[aria-checked="true"]') || toggleBtn)?.focus();
