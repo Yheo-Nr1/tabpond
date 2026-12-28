@@ -93,7 +93,7 @@ function matchCompound(el, sel) {
 
 function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = false, hasCodexHostIcons = false } = {}) {
   const store = new Map(Object.entries(initialStore));
-  let activeListeners = 0;
+  let failNextSet = 0, activeListeners = 0;
   function makeEmitter(target) {
     const map = new Map();
     return {
@@ -327,7 +327,13 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
   Object.defineProperty(win, 'localStorage', {
     get() {
       if (throwStorage) { const e = new Error('Access denied'); e.name = 'SecurityError'; throw e; }
-      return { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+      return {
+        getItem: k => store.get(k) ?? null,
+        setItem: (k, v) => {
+          if (failNextSet > 0) { failNextSet--; const e = new Error('Quota exceeded'); e.name = 'QuotaExceededError'; throw e; }
+          store.set(k, v);
+        },
+      };
     },
   });
   let navCalls = [], popoutCalls = [], activeWebSession = null, webSessionCb = null, webTreeCb = null;
@@ -397,6 +403,8 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
     observe() { this.live = true; }
     disconnect() { this.live = false; }
   }
+  const timers = [];
+  let nowMs = 1000;
   const sandbox = {
     window: win, document: doc, navigator: { language: 'en', userAgent: 'Mozilla/5.0 (Macintosh)' },
     location: { href: host === 'web' ? 'http://127.0.0.1/' : 'app://-/index.html', origin: 'http://127.0.0.1' },
@@ -405,8 +413,8 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
     sessionStorage: { getItem: () => null, setItem: () => {} },
     getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr' }),
     requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
-    setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
-    performance: { now: () => 1000 },
+    setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+    performance: { now: () => nowMs },
     innerWidth: 1200, innerHeight: 800,
     CSS: { escape: s => s },
   };
@@ -415,6 +423,16 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
   return {
     start, makeEl, doc, win, body, store, navCalls, popoutCalls, observers,
     get activeListeners() { return activeListeners; },
+    failSetItem(times = 1) { failNextSet = times; },
+    advanceTime(ms) { nowMs += ms; },
+    triggerMutation() {
+      for (const o of observers) if (o.live) o.cb([{ type: 'childList', target: body }]);
+      const q = timers.splice(0);
+      for (const fn of q) fn();
+    },
+    dispatchWindow(ev) {
+      for (const h of winEm._entries(ev.type, false)) h.fn(ev);
+    },
     setWebSession(s) { activeWebSession = s; },
     emitWebTree(t) { webTreeCb?.(t); },
     triggerWebChange() { webSessionCb?.(); },
@@ -522,17 +540,22 @@ test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual or
   eq(ids(collapsed.visibleHeads), ['b', 'group:r1', 'draft-1']);
 });
 
-test('applyDrop supports both in-project subset reorder and ungrouped tab moving across project blocks', () => {
-  const lineage = L({ a2s: 'a2' });
-  const tabs = m.arrange(T('a1', 'a2', 'a2s', 'u1', 'b1', 'b2'), lineage);
-  // Reorder inside Project A.
+test('applyDrop supports in-project subset reorder and move-one preserves other tabs underlying relative order (A1,B1,A2,U,B2)', () => {
+  const lineage = L({ a2s: 'a2', u1s: 'u1' });
+  const tabs = m.arrange(T('a1', 'b1', 'a2', 'a2s', 'u1', 'u1s', 'b2'), lineage);
+  // Reorder inside Project A without disturbing b1, u1, b2.
   const subPlan = { kind: 'subset', units: [['a1'], ['a2']], from: 1, lo: 0, hi: 1 };
-  eq(ids(m.applyDrop(tabs, lineage, subPlan, 0)), ['a2', 'a2s', 'a1', 'u1', 'b1', 'b2']);
-  // Move sandwiched ungrouped tab u1 before Project A (multi-root group units).
-  const blockPlan = { kind: 'group', units: [['a1', 'a2'], ['u1'], ['b1', 'b2']], from: 1, lo: 0, hi: 2 };
-  eq(ids(m.applyDrop(tabs, lineage, blockPlan, 0)), ['u1', 'a1', 'a2', 'a2s', 'b1', 'b2']);
-  // Move sandwiched ungrouped tab u1 after Project B.
-  eq(ids(m.applyDrop(tabs, lineage, blockPlan, 2)), ['a1', 'a2', 'a2s', 'b1', 'b2', 'u1']);
+  eq(ids(m.applyDrop(tabs, lineage, subPlan, 0)), ['a2', 'a2s', 'b1', 'a1', 'u1', 'u1s', 'b2']);
+  // Visual blocks: [ProjA(a1, a2), ProjB(b1, b2), u1]. Drag u1 to front -> ONLY u1(+u1s) moves!
+  const blockPlan = { kind: 'move-one', units: [['a1', 'a2'], ['b1', 'b2'], ['u1']], from: 2, lo: 0, hi: 2 };
+  // Underlying order of a1, b1, a2, b2 stays strictly preserved (a2 does NOT jump before b1!).
+  eq(ids(m.applyDrop(tabs, lineage, blockPlan, 0)), ['u1', 'u1s', 'a1', 'b1', 'a2', 'a2s', 'b2']);
+  // Drag u1 between ProjA and ProjB (to = 1, before ProjB's earliest root b1):
+  eq(ids(m.applyDrop(tabs, lineage, blockPlan, 1)), ['a1', 'u1', 'u1s', 'b1', 'a2', 'a2s', 'b2']);
+  // Drag u1 from front back to end:
+  const fromFront = m.arrange(T('u1', 'u1s', 'a1', 'b1', 'a2', 'a2s', 'b2'), lineage);
+  const toEndPlan = { kind: 'move-one', units: [['u1'], ['a1', 'a2'], ['b1', 'b2']], from: 0, lo: 0, hi: 2 };
+  eq(ids(m.applyDrop(fromFront, lineage, toEndPlan, 2)), ['a1', 'b1', 'a2', 'a2s', 'b2', 'u1', 'u1s']);
 });
 
 test('stored never writes project metadata into tabs storage (same schema as 1.9.0)', () => {
@@ -578,7 +601,7 @@ function addDeskSection(env, heading, threads) {
   return sec;
 }
 
-function addWebWorkspace(env, workspaceId, label, sessions) {
+function addWebWorkspace(env, workspaceId, label, sessions, { expanded = true } = {}) {
   const { makeEl, doc } = env;
   const sidebar = doc.querySelector('[data-cx-region="sidebar"]');
   const grp = makeEl('div');
@@ -587,6 +610,7 @@ function addWebWorkspace(env, workspaceId, label, sessions) {
     const pRow = makeEl('div');
     pRow.setAttribute('data-row-key', 'workspace:' + workspaceId);
     pRow.setAttribute('data-workspace-drag-row', workspaceId);
+    pRow.setAttribute('aria-expanded', String(expanded));
     const slot = makeEl('span'); slot.append(makeEl('svg'));
     const txt = makeEl('span');
     const titleSpan = makeEl('span'); titleSpan.textContent = label;
@@ -597,7 +621,8 @@ function addWebWorkspace(env, workspaceId, label, sessions) {
   const sWrap = makeEl('div');
   for (const s of sessions) {
     const r = makeEl('div');
-    r.setAttribute('data-row-key', 'session:' + s.id);
+    // Match CodexHost WorkspaceBrowser.tsx#L1348-L1353: ungrouped bucket (workspaceId === "") uses `recent:<id>`.
+    r.setAttribute('data-row-key', (workspaceId ? 'session:' : 'recent:') + s.id);
     if (s.parent) r.setAttribute('data-thread-parent', s.parent);
     r.setAttribute('data-thread-depth', s.parent ? '1' : '0');
     const tSpan = makeEl('span'); tSpan.setAttribute('data-session-title', ''); tSpan.textContent = s.title;
@@ -706,11 +731,13 @@ for (const host of ['injector', 'ext', 'web']) {
   });
 }
 
-test('Blocking 2 (Desktop): same-name projects keep distinct IDs, sidebar sections never become projects, and no stale fiber leak', () => {
+test('Blocking 2 (Desktop): same-name projects keep distinct IDs, sidebar sections ignored, and real inner archiveGroup fiber hierarchy works without project header row', () => {
   const initialTabs = JSON.stringify([
     { id: 't1', title: 'App One' },
     { id: 't2', title: 'App Two' },
     { id: 't3', title: 'Pinned Chat' },
+    { id: 't4', title: 'Fiber Only' },
+    { id: 't5', title: 'Wrong Fiber ID' },
   ]);
   const env = createStrictEnv({
     host: 'ext',
@@ -724,25 +751,64 @@ test('Blocking 2 (Desktop): same-name projects keep distinct IDs, sidebar sectio
   addDeskProject(env, 'proj-2', 'app', [['t2', 'App Two', false]]);
   // A sidebar section with aria-label="Favorites" must NEVER become a project!
   addDeskSection(env, 'Favorites', [['t3', 'Pinned Chat']]);
+  // Real asar component hierarchy (951485.d18754857a.js @198920): NO project header row mounted,
+  // outer div[data-app-action-sidebar-project-list-id] wraps inner list component holding archiveGroup,
+  // which wraps the thread row (so rowFiber.return -> innerListFiber -> outerListDivFiber).
+  const outerList = env.makeEl('div');
+  outerList.setAttribute('data-app-action-sidebar-project-list-id', 'proj-fiber');
+  const t4Row = env.makeEl('div');
+  t4Row.setAttribute('data-app-action-sidebar-thread-row', '');
+  t4Row.setAttribute('data-app-action-sidebar-thread-id', 'local:t4');
+  t4Row.setAttribute('data-app-action-sidebar-thread-title', 'Fiber Only');
+  const outerListFiber = { stateNode: outerList, memoizedProps: {}, return: null };
+  const innerListFiber = {
+    stateNode: null,
+    memoizedProps: { archiveGroup: { kind: 'codex-project', id: 'proj-fiber', label: 'Fiber Project' } },
+    return: outerListFiber,
+  };
+  t4Row.__reactFiber$test = { stateNode: t4Row, memoizedProps: {}, return: innerListFiber };
+  outerList.append(t4Row);
+  env.body.append(outerList);
+  // Mismatched archiveGroup.id must be rejected even inside a project list container.
+  const badList = env.makeEl('div');
+  badList.setAttribute('data-app-action-sidebar-project-list-id', 'proj-bad');
+  const t5Row = env.makeEl('div');
+  t5Row.setAttribute('data-app-action-sidebar-thread-row', '');
+  t5Row.setAttribute('data-app-action-sidebar-thread-id', 'local:t5');
+  t5Row.setAttribute('data-app-action-sidebar-thread-title', 'Wrong Fiber ID');
+  t5Row.__reactFiber$test = {
+    stateNode: t5Row,
+    memoizedProps: {},
+    return: {
+      stateNode: null,
+      memoizedProps: { archiveGroup: { kind: 'codex-project', id: 'proj-other', label: 'Wrong' } },
+      return: { stateNode: badList, memoizedProps: {}, return: null },
+    },
+  };
+  badList.append(t5Row);
+  env.body.append(badList);
   const dispose = env.start();
   try {
     const list = env.doc.querySelector('#ruoyu-chat-tabs .rt-list');
-    // Two separate project groups (proj-1 and proj-2) + 1 ungrouped tab (t3).
-    assert.equal(list.children.length, 3);
+    // proj-1, proj-2, t3 (ungrouped), proj-fiber (from inner archiveGroup fiber), t5 (ungrouped: id mismatch).
+    assert.equal(list.children.length, 5);
     assert.equal(list.children[0].dataset.project, 'proj-1');
     assert.equal(list.children[1].dataset.project, 'proj-2');
-    assert.ok(list.children[2].classList.contains('rt-item'));
     assert.equal(list.children[2].dataset.id, 't3');
+    assert.equal(list.children[3].dataset.project, 'proj-fiber');
+    assert.equal(list.children[3].querySelector('.rt-proj-name').textContent, 'Fiber Project');
+    assert.equal(list.children[4].dataset.id, 't5');
   } finally {
     dispose();
   }
 });
 
-test('Blocking 3 & 4 (Web): custom sections ignored, moving out of workspace ungroups, and collapsing project preserves Row 2 with keyboard nav', () => {
+test('Blocking 3 & 4 (Web): custom sections ignored, non-active thread moved to data-sidebar-group="" recent:<id> ungroups, folded workspace keeps project, and collapsing project preserves Row 2', () => {
   const initialTabs = JSON.stringify([
     { id: 'p1', title: 'Parent' },
     { id: 's1', title: 'Child', parent: 'p1' },
     { id: 'x1', title: 'Custom Section Thread' },
+    { id: 'f1', title: 'Folded WS Thread' },
   ]);
   const env = createStrictEnv({
     host: 'web',
@@ -755,6 +821,9 @@ test('Blocking 3 & 4 (Web): custom sections ignored, moving out of workspace ung
   const wsGrp = addWebWorkspace(env, 'ws-alpha', 'Alpha', [
     { id: 'p1', title: 'Parent' },
     { id: 's1', title: 'Child', parent: 'p1' },
+  ]);
+  const wsFolded = addWebWorkspace(env, 'ws-beta', 'Beta', [
+    { id: 'f1', title: 'Folded WS Thread' },
   ]);
   // Custom section (like PinnedSection.tsx) carries role="group" + aria-label, outside [data-sidebar-group].
   const sidebar = env.doc.querySelector('[data-cx-region="sidebar"]');
@@ -774,10 +843,11 @@ test('Blocking 3 & 4 (Web): custom sections ignored, moving out of workspace ung
     const bar = env.doc.querySelector('#ruoyu-chat-tabs');
     const list = bar.querySelector('.rt-list');
     const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
-    // x1 in custom section stays ungrouped; p1 is in Alpha; Row 2 shows s1.
-    assert.equal(list.children.length, 2);
+    // p1 in Alpha, x1 ungrouped (custom section), f1 in Beta; Row 2 shows s1.
+    assert.equal(list.children.length, 3);
     assert.equal(list.children[0].dataset.project, 'ws-alpha');
     assert.equal(list.children[1].dataset.id, 'x1');
+    assert.equal(list.children[2].dataset.project, 'ws-beta');
     assert.equal(subBar.hidden, false);
     // Blocking 4: collapse Alpha while child s1 is active -> Row 2 MUST remain visible!
     const projHead = list.children[0].querySelector('.rt-proj-head');
@@ -791,24 +861,30 @@ test('Blocking 3 & 4 (Web): custom sections ignored, moving out of workspace ung
     assert.ok(env.doc.activeElement === projHead);
     projHead.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
     assert.ok(env.doc.activeElement === subOpen);
-    // Blocking 3: move p1 out of workspace (workspaceId: null with cwd, and removed from ws-alpha DOM) -> ungroups!
+    // Blocking 3: move NON-ACTIVE thread p1 out of expanded ws-alpha into data-sidebar-group="" with real rowKey recent:p1!
+    // Active session is x1 (NOT p1), so API fallback cannot mask DOM detection.
+    // Meanwhile fold ws-beta (aria-expanded="false", removing its session row) while f1 also appears in Recent -> f1 stays in Beta!
     wsGrp.remove();
-    addWebWorkspace(env, '', '', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]);
-    env.setWebSession({ id: 'p1', title: 'Parent', workspaceId: null, cwd: '/alpha', isBlank: false, isRemote: false, running: false });
-    // Trigger refresh by toggling groupByProject off/on (or webRefresh via session change -> call switch)
+    addWebWorkspace(env, 'ws-alpha', 'Alpha', []); // ws-alpha stays expanded, p1 no longer inside it
+    wsFolded.remove();
+    addWebWorkspace(env, 'ws-beta', 'Beta', [], { expanded: false }); // ws-beta folded in sidebar
+    addWebWorkspace(env, '', '', [{ id: 'p1', title: 'Parent' }, { id: 'f1', title: 'Folded WS Thread' }]);
+    env.setWebSession({ id: 'x1', title: 'Custom Section Thread', workspaceId: null, cwd: '/x', isBlank: false, isRemote: false, running: false });
     const prefsEl = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
     const grpIn = prefsEl.querySelector('#rt-pref-groupByProject');
     grpIn.checked = false; grpIn.dispatchEvent({ type: 'change', bubbles: true });
     grpIn.checked = true; grpIn.dispatchEvent({ type: 'change', bubbles: true });
-    // Neither p1 nor x1 is inside any .rt-proj-group now!
-    assert.equal(list.querySelector('.rt-proj-group'), null);
-    eq(list.children.map(c => c.dataset.id), ['p1', 'x1']);
+    // p1 was moved out -> ungrouped! x1 -> ungrouped! f1 (whose workspace Beta is folded) -> STILL grouped in Beta!
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0].dataset.id, 'p1');
+    assert.equal(list.children[1].dataset.id, 'x1');
+    assert.equal(list.children[2].dataset.project, 'ws-beta');
   } finally {
     dispose();
   }
 });
 
-test('Should-fix 2, 3, 4: visible close-next order, sandwiched ungrouped drag, disabled outside click, focusout close, and SecurityError storage fallback', () => {
+test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible close-next, disabled/focusout dismiss, writeStore retry, and cross-window storage sync', () => {
   // 1. Storage SecurityError degrades gracefully to defaults without throwing.
   const secEnv = createStrictEnv({ host: 'injector', throwStorage: true });
   const secDispose = secEnv.start();
@@ -817,12 +893,13 @@ test('Should-fix 2, 3, 4: visible close-next order, sandwiched ungrouped drag, d
   } finally {
     secDispose();
   }
-  // 2. Sandwiched ungrouped tab drag + visible close-next + focus management.
+  // 2. Exact reviewer repro: stored A1, B1, A2, U, B2 -> drag U to front -> flat order MUST be U, A1, B1, A2, B2!
   const initialTabs = JSON.stringify([
     { id: 'a1', title: 'A1' },
-    { id: 'u1', title: 'Solo' },
-    { id: 'a2', title: 'A2' },
     { id: 'b1', title: 'B1' },
+    { id: 'a2', title: 'A2' },
+    { id: 'u1', title: 'Solo' },
+    { id: 'b2', title: 'B2' },
   ]);
   const env = createStrictEnv({
     host: 'ext',
@@ -832,30 +909,36 @@ test('Should-fix 2, 3, 4: visible close-next order, sandwiched ungrouped drag, d
     },
   });
   addDeskProject(env, 'pa', 'Alpha', [['a1', 'A1', true], ['a2', 'A2', false]]);
-  addDeskProject(env, 'pb', 'Beta', [['b1', 'B1', false]]);
+  addDeskProject(env, 'pb', 'Beta', [['b1', 'B1', false], ['b2', 'B2', false]]);
   const dispose = env.start();
   try {
     const bar = env.doc.querySelector('#ruoyu-chat-tabs');
     const list = bar.querySelector('.rt-list');
     const prefsEl = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
     const settingsBtn = bar.querySelector('.rt-settings');
-    // Screen Row 1: [Alpha(a1, a2), u1, Beta(b1)].
+    // Screen Row 1: [Alpha(a1, a2), Beta(b1, b2), u1].
     assert.equal(list.children.length, 3);
     assert.equal(list.children[0].dataset.project, 'pa');
-    assert.equal(list.children[1].dataset.id, 'u1');
-    assert.equal(list.children[2].dataset.project, 'pb');
-    // Give blocks realistic horizontal geometry and drag sandwiched u1 left past Alpha!
-    list.children[0].setRect({ left: 0, width: 240 });
-    list.children[1].setRect({ left: 244, width: 100 });
-    list.children[2].setRect({ left: 348, width: 140 });
-    const u1Item = list.children[1];
-    u1Item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 290, clientY: 14, bubbles: true });
-    u1Item.dispatchEvent({ type: 'pointermove', buttons: 1, pointerId: 1, clientX: 40, clientY: 14, screenX: 40, screenY: 14, bubbles: true });
-    u1Item.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 40, clientY: 14, bubbles: true });
-    // u1 moved before Alpha!
+    assert.equal(list.children[1].dataset.project, 'pb');
+    assert.equal(list.children[2].dataset.id, 'u1');
+    // Drag u1 to front (before Alpha).
+    list.children[0].setRect({ left: 0, width: 220 });
+    list.children[1].setRect({ left: 224, width: 220 });
+    list.children[2].setRect({ left: 448, width: 100 });
+    const u1Item = list.children[2];
+    u1Item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 490, clientY: 14, bubbles: true });
+    u1Item.dispatchEvent({ type: 'pointermove', buttons: 1, pointerId: 1, clientX: 20, clientY: 14, screenX: 20, screenY: 14, bubbles: true });
+    u1Item.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 20, clientY: 14, bubbles: true });
+    // Grouped Row 1: [u1, Alpha(a1, a2), Beta(b1, b2)].
     assert.equal(list.children[0].dataset.id, 'u1');
     assert.equal(list.children[1].dataset.project, 'pa');
-    // Now click a1 to make it active, then close a1 -> next active must be a2 (visible neighbour), not Beta!
+    assert.equal(list.children[2].dataset.project, 'pb');
+    // Turn grouping OFF -> underlying flat order MUST be [u1, a1, b1, a2, b2] (b1 stayed before a2!).
+    const grpIn = prefsEl.querySelector('#rt-pref-groupByProject');
+    grpIn.checked = false; grpIn.dispatchEvent({ type: 'change', bubbles: true });
+    eq(list.children.map(c => c.dataset.id), ['u1', 'a1', 'b1', 'a2', 'b2']);
+    // Turn grouping back ON -> click a1, then close a1 -> next active must be a2 (visible neighbour), not b1!
+    grpIn.checked = true; grpIn.dispatchEvent({ type: 'change', bubbles: true });
     const a1Item = list.children[1].children[1];
     a1Item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 2, clientX: 150, clientY: 14, bubbles: true });
     a1Item.dispatchEvent({ type: 'pointerup', pointerId: 2, clientX: 150, clientY: 14, bubbles: true });
@@ -880,6 +963,37 @@ test('Should-fix 2, 3, 4: visible close-next order, sandwiched ungrouped drag, d
     const escEv = { type: 'keydown', key: 'Escape', bubbles: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
     hostInput.dispatchEvent(escEv);
     assert.equal(escEv.defaultPrevented, false);
+    // Should-fix 4: transient writeStore failure must NOT advance saved / savedPrefs caches, so next attempt persists!
+    env.advanceTime(2000);
+    const beforeTabs = env.store.get('ruoyu-horizontal-tabs:v1');
+    for (const r of env.doc.querySelectorAll('[data-app-action-sidebar-thread-active="true"]')) r.removeAttribute('data-app-action-sidebar-thread-active');
+    addDeskProject(env, 'pb', 'Beta', [['b3', 'B3', true]]);
+    env.failSetItem(1);
+    env.triggerMutation();
+    assert.equal(env.store.get('ruoyu-horizontal-tabs:v1'), beforeTabs, 'first tab persist threw');
+    // Next refresh with no new changes must retry because saved cache did NOT advance!
+    env.triggerMutation();
+    assert.ok(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1')).some(t => t.id === 'b3'), 'tab persisted on retry');
+
+    const beforePref = env.store.get('ruoyu-horizontal-tabs:v1:prefs');
+    env.failSetItem(1);
+    const scIn = prefsEl.querySelector('#rt-pref-shortcuts');
+    scIn.checked = false; scIn.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(env.store.get('ruoyu-horizontal-tabs:v1:prefs'), beforePref, 'first pref write threw');
+    // Retry with same state -> must succeed because savedPrefs was NOT updated on the failed write!
+    scIn.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).shortcuts, false);
+
+    // Should-fix 6: cross-window storage event updates savedPrefs cache so toggling back writes through!
+    settingsBtn.click();
+    assert.equal(prefsEl.hidden, false);
+    const offByOtherWin = JSON.stringify({ groupByProject: false, showAgentIcons: true, shortcuts: false, dragToPopout: true, language: 'auto' });
+    env.store.set('ruoyu-horizontal-tabs:v1:prefs', offByOtherWin);
+    env.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:prefs', newValue: offByOtherWin });
+    assert.equal(grpIn.checked, false);
+    // Re-enable groupByProject in this window -> MUST persist true back to localStorage!
+    grpIn.checked = true; grpIn.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).groupByProject, true);
   } finally {
     dispose();
   }

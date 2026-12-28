@@ -16,7 +16,7 @@
   // Safe localStorage access: never touched before phoneGate() and degrades cleanly on SecurityError.
   function safeStore() { try { return window.localStorage; } catch { return null; } }
   function readStore(k) { try { return safeStore()?.getItem(k) ?? null; } catch { return null; } }
-  function writeStore(k, v) { try { safeStore()?.setItem(k, v); } catch {} }
+  function writeStore(k, v) { try { const s = safeStore(); if (!s) return false; s.setItem(k, v); return true; } catch { return false; } }
   // A tab popped out into its own window (CodexHost Web only) shows just that thread: no tab bar
   // and no sidebar. The flag survives reloads of that window through sessionStorage.
   const WINDOW_FLAG = 'cxTabsWindow';
@@ -534,6 +534,19 @@
       let k = 0;
       return [...groups.keys()].flatMap(r => groups.get(moving.has(r) ? ordered[k++] : r) || []);
     }
+    if (plan.kind === 'move-one') {
+      const movedRoot = rootOf(plan.units[plan.from][0], lineage);
+      const restKeys = [...groups.keys()].filter(r => r !== movedRoot);
+      const remaining = plan.units.filter((_, i) => i !== plan.from);
+      let at = restKeys.length;
+      if (to < remaining.length) {
+        const targetRoots = new Set(remaining[to].map(id => rootOf(id, lineage)));
+        const first = restKeys.findIndex(r => targetRoots.has(r));
+        if (first >= 0) at = first;
+      }
+      restKeys.splice(at, 0, movedRoot);
+      return restKeys.flatMap(r => groups.get(r) || []);
+    }
     const now = units.slice(plan.lo, plan.hi + 1).flat(), moving = new Set(now);
     const byId = new Map(tabs.map(t => [t.id, t]));
     let k = 0;
@@ -928,15 +941,18 @@
     }
     return map;
   }
-  function deskArchiveGroupLabel(listEl, pid) {
+  // Walk React fibers upward from the thread row (stopping at/above the project list container) to
+  // read the verified inner list component's archiveGroup: { kind: 'codex-project', id, label }.
+  function deskArchiveGroupLabel(rowEl, listEl, pid) {
     try {
-      const fk = Object.keys(listEl).find(k => k.startsWith('__reactFiber$'));
-      let f = fk ? listEl[fk] : null;
-      for (let i = 0; f && i < 15; i++, f = f.return) {
+      const fk = Object.keys(rowEl).find(k => k.startsWith('__reactFiber$'));
+      let f = fk ? rowEl[fk] : null;
+      for (let i = 0; f && i < 40; i++, f = f.return) {
         const ag = f.memoizedProps?.archiveGroup;
         if (ag?.kind === 'codex-project' && ag.id === pid && typeof ag.label === 'string' && ag.label.trim()) {
           return ag.label.trim().replace(/\s+/g, ' ').slice(0, 120);
         }
+        if (f.stateNode === listEl) break;
       }
     } catch {}
     return '';
@@ -946,7 +962,7 @@
     if (!listEl) return undefined;
     const pid = (listEl.getAttribute(DESK_PROJ_LIST) || '').trim().slice(0, 300);
     if (!pid) return undefined;
-    const name = labelsMap.get(pid) || projectNames.get(pid) || deskArchiveGroupLabel(listEl, pid);
+    const name = labelsMap.get(pid) || projectNames.get(pid) || deskArchiveGroupLabel(el, listEl, pid);
     if (!name) return undefined;
     projectNames.set(pid, name);
     return { key: pid, name };
@@ -962,39 +978,48 @@
     }
     return '';
   }
-  function webWorkspaceLabels() {
-    const map = new Map();
+  function webWorkspaceState() {
+    const names = new Map(), collapsed = new Set();
     for (const el of document.querySelectorAll('[data-cx-region="sidebar"] [data-workspace-drag-row]')) {
       const wid = (el.getAttribute('data-workspace-drag-row') || '').trim().slice(0, 300);
       if (!wid) continue;
+      if (el.getAttribute('aria-expanded') === 'false') collapsed.add(wid);
       const name = webWorkspaceLabel(el);
-      if (name) { map.set(wid, name); projectNames.set(wid, name); }
+      if (name) { names.set(wid, name); projectNames.set(wid, name); }
     }
     for (const grp of document.querySelectorAll('[data-cx-region="sidebar"] [data-sidebar-group]')) {
       const wid = (grp.getAttribute('data-sidebar-group') || '').trim().slice(0, 300);
-      if (!wid || map.has(wid)) continue;
+      if (!wid) continue;
       const pRow = grp.querySelector(`[data-row-key="workspace:${wid.replace(/["\\]/g, '\\$&')}"]`);
+      if (pRow?.getAttribute('aria-expanded') === 'false') collapsed.add(wid);
+      if (names.has(wid)) continue;
       const name = webWorkspaceLabel(pRow);
-      if (name) { map.set(wid, name); projectNames.set(wid, name); }
+      if (name) { names.set(wid, name); projectNames.set(wid, name); }
     }
-    return map;
+    return { names, collapsed };
   }
-  // CodexHost Web: real workspace groups are <div data-sidebar-group="<workspaceId>">, the ungrouped
-  // bucket is <div data-sidebar-group=""> (UNGROUPED_KEY), and Pinned / Custom Sections sit outside
-  // [data-sidebar-group] so their session rows return undefined (never misread as a project).
-  function projectFromWebRow(el, rowKey, wsLabels) {
-    if (!el || !rowKey?.startsWith('session:')) return undefined;
+  // CodexHost Web: real workspace groups are <div data-sidebar-group="<workspaceId>"> with
+  // session:<id> rows; the ungrouped/Recent bucket is <div data-sidebar-group=""> (UNGROUPED_KEY)
+  // with recent:<id> rows (WorkspaceBrowser.tsx:1350,1505); Pinned / Custom Sections and flat-list
+  // views sit outside [data-sidebar-group] and return undefined.
+  function projectFromWebRow(el, rowKey, wsState) {
+    if (!el) return undefined;
     const grp = el.closest?.('[data-sidebar-group]');
     if (!grp) return undefined;
     const wid = (grp.getAttribute('data-sidebar-group') || '').trim().slice(0, 300);
-    if (!wid) return null; // explicit ungrouped bucket (data-sidebar-group="")
-    const name = wsLabels.get(wid) || projectNames.get(wid) || '';
+    if (!wid) return (rowKey?.startsWith('recent:') || rowKey?.startsWith('session:')) ? null : undefined;
+    if (!rowKey?.startsWith('session:')) return undefined;
+    const name = wsState.names.get(wid) || projectNames.get(wid) || '';
     return name ? { key: wid, name } : undefined;
   }
-  function applyProjectState(id, state) {
+  function applyProjectState(id, state, collapsedWorkspaces = null) {
     if (!isThread(id) || state === undefined) return;
-    if (state === null) learnedProject.delete(id);
-    else learnedProject.set(id, state);
+    if (state === null) {
+      // Do not let a Recent row clear a thread whose known workspace is merely folded in the sidebar.
+      const prev = learnedProject.get(id);
+      if (prev && collapsedWorkspaces?.has(prev.key)) return;
+      learnedProject.delete(id);
+    } else learnedProject.set(id, state);
   }
   function projectOf(id) {
     if (!isThread(id)) return null;
@@ -1010,11 +1035,11 @@
   }
   function savePrefs() {
     const value = JSON.stringify(prefs);
-    if (value !== savedPrefs) { writeStore(prefsKey, value); savedPrefs = value; }
+    if (value !== savedPrefs && writeStore(prefsKey, value)) savedPrefs = value;
   }
   function saveCollapsedProjects() {
     const value = JSON.stringify(collapsedProjects);
-    if (value !== savedProjects) { writeStore(projKey, value); savedProjects = value; }
+    if (value !== savedProjects && writeStore(projKey, value)) savedProjects = value;
   }
   function toggleProject(pKey) {
     if (collapsedProjects[pKey]) delete collapsedProjects[pKey];
@@ -1025,15 +1050,15 @@
   // A draft (CodexHost Web's new chat before its first message) has a tab but is never saved.
   function persist() {
     const tabValue = JSON.stringify(tabs.filter(t => !t.draft).map(stored));
-    if (tabValue !== saved) { writeStore(key, tabValue); saved = tabValue; }
+    if (tabValue !== saved && writeStore(key, tabValue)) saved = tabValue;
     // Expand states and custom Row 2 order are kept for main threads that still have a tab.
     const roots = new Set(tabs.map(t => rootOf(t.id, lineage)));
     for (const r of Object.keys(expanded)) if (!roots.has(r)) delete expanded[r];
     for (const r of Object.keys(subOrder)) if (!roots.has(r)) delete subOrder[r];
     const grpValue = JSON.stringify(expanded);
-    if (grpValue !== savedGroups) { writeStore(groupKey, grpValue); savedGroups = grpValue; }
+    if (grpValue !== savedGroups && writeStore(groupKey, grpValue)) savedGroups = grpValue;
     const subValue = JSON.stringify(subOrder);
-    if (subValue !== savedSubOrder) { writeStore(subOrderKey, subValue); savedSubOrder = subValue; }
+    if (subValue !== savedSubOrder && writeStore(subOrderKey, subValue)) savedSubOrder = subValue;
     if (prefs.groupByProject) {
       const projKeys = Object.keys(collapsedProjects);
       if (projKeys.length > 100) {
@@ -1220,11 +1245,16 @@
   }, { capture: true, signal: abort.signal });
   window.addEventListener('resize', () => { if (!prefsEl.hidden) placePrefs(); }, opts);
   window.addEventListener('storage', e => {
-    if (e.key !== prefsKey) return;
+    if (e.key === null) { saved = savedGroups = savedSubOrder = savedPrefs = savedProjects = ''; }
+    if (e.key !== null && e.key !== prefsKey) return;
+    // Sync write cache with the external write so toggling back in this window writes through.
+    savedPrefs = typeof e.newValue === 'string' ? e.newValue : '';
+    const wasGrouped = prefs.groupByProject;
     prefs = parsePrefs(e.newValue);
     if (localize()) { labels(); hideMenu(); if (web) fillGone(); }
     if (!prefsEl.hidden) fillPrefs();
-    render(); layout();
+    if (prefs.groupByProject && !wasGrouped) refresh();
+    else { render(); layout(); }
   }, opts);
   // Shown under the pointer while a tab is dragged out of the bar to open it in its own window.
   const ghost = document.createElement('div'); ghost.id = 'ruoyu-chat-tabs-ghost'; ghost.hidden = true;
@@ -1931,8 +1961,8 @@
   let lastActive = '';
   function webRefresh() {
     const overflowParents = new Set();
-    const wsLabels = prefs.groupByProject ? webWorkspaceLabels() : null;
-    const session = web.session.getActive(), rows = webRows(overflowParents, wsLabels), groups = groupRows(), group = openGroup();
+    const wsState = prefs.groupByProject ? webWorkspaceState() : null;
+    const session = web.session.getActive(), rows = webRows(overflowParents, wsState), groups = groupRows(), group = openGroup();
     // A group chat is a main panel of its own: no session is active while it shows.
     const current = group || (session && ID.test(session.id) ? session.id : ''), blank = !group && !!session?.isBlank;
     appActive = current;
@@ -1945,13 +1975,13 @@
     for (const [rid, info] of rows) {
       goneIds.delete(rid);
       if (gone.delete(rid) && rid === goneId) { hideGone(); id = active = appActive; }
-      if (wsLabels) applyProjectState(rid, info.project);
+      if (wsState) applyProjectState(rid, info.project, wsState.collapsed);
       if (info.parent) learnedInfo.set(rid, { title: info.title, agent: info.agent });
       else if (info.top) learnedInfo.delete(rid);
     }
-    if (wsLabels && session && !session.isBlank) {
+    if (wsState && session && !session.isBlank) {
       const fromRow = rows.get(session.id)?.project;
-      if (fromRow === undefined) applyProjectState(session.id, projectFromWebSession(session, projectNames));
+      if (fromRow === undefined || fromRow === null) applyProjectState(session.id, projectFromWebSession(session, projectNames));
     }
     lineage = lineageFrom(rows, tree, tabs, learned);
     active = id; release();
@@ -2297,7 +2327,7 @@
           if (at >= 0) return { kind: 'subset', units: blk.items.map(x => [x.id]), from: at, lo: 0, hi: blk.items.length - 1 };
         } else if (blk.entry.id === d.id) {
           return {
-            kind: 'group',
+            kind: 'move-one',
             units: projectBlocks.map(b => b.kind === 'project' ? b.items.map(x => x.id) : [b.entry.id]),
             from: i, lo: 0, hi: projectBlocks.length - 1,
             blockEls: projectBlocks.map(b => b.kind === 'project' ? projNodes.get(b.key)?.wrap : nodes.get(b.entry.id)?.item),
