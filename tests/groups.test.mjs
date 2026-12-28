@@ -507,11 +507,17 @@ test('persistence: parents, expand states and subOrder survive a reload, bad val
 test('every language has every string, and placeholders survive translation', () => {
   for (const [lang, row] of Object.entries(m.STRINGS)) {
     assert.equal(row.length, m.KEYS.length, lang);
+    assert.ok(m.LANG_NAMES[lang], `LANG_NAMES missing ${lang}`);
     const at = k => row[m.KEYS.indexOf(k)];
     assert.match(at('subsShow'), /\{n\}/, lang);
     assert.match(at('subsHide'), /\{n\}/, lang);
     assert.match(at('subOf'), /\{t\}/, lang);
+    assert.match(at('projExpand'), /\{t\}/, lang);
+    assert.match(at('projExpand'), /\{n\}/, lang);
+    assert.match(at('projCollapse'), /\{t\}/, lang);
+    assert.match(at('projCollapse'), /\{n\}/, lang);
   }
+  eq(Object.keys(m.LANG_NAMES).sort(), Object.keys(m.STRINGS).sort());
   assert.equal(m.fmt('Show subthreads ({n})', { n: 3 }), 'Show subthreads (3)');
 });
 

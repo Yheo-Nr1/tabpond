@@ -35,6 +35,8 @@
     setLabel();
     const langWatch = new MutationObserver(() => { if (localize()) setLabel(); });
     langWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    const onStorage = e => { if (e.key === prefsKey) { prefs = parsePrefs(e.newValue); if (localize()) setLabel(); } };
+    window.addEventListener('storage', onStorage);
     back.addEventListener('click', async () => {
       const session = web.session.getActive(); if (!session || session.isBlank) return;
       back.disabled = true;
@@ -88,7 +90,7 @@
     const dispose = () => {
       if (disposed) return;
       disposed = true;
-      clearTimeout(reveal); domWatch.disconnect(); langWatch.disconnect();
+      clearTimeout(reveal); domWatch.disconnect(); langWatch.disconnect(); window.removeEventListener('storage', onStorage);
       try { slot?.dispose(); } catch {}
       back.remove(); slot = null;
       web.signal.removeEventListener('abort', dispose);
@@ -159,28 +161,35 @@
   // archivedTitle, deletedTitle, archivedNote, deletedNote, unarchive, unarchiveFailed, groupOptions, groupDeleted,
   // closeAll, closeGroup, subsShow, subsHide, subOf. {n} and {t} are filled in by fmt().
   const STRINGS = {
-    en: ['Open threads', 'New chat', 'Close tab (the thread is kept)', 'Close tab: ', 'Untitled thread', 'Close tab', 'Close other tabs', 'Close tabs to the right', 'Thread options…', 'Not in the sidebar', 'Open in new window', 'Move back to main window', 'This thread was archived', 'This thread was deleted', 'Archived threads stay out of the sidebar. Unarchive it to pick up where you left off.', 'It can’t be opened anymore. You can close this tab.', 'Unarchive and open', 'Couldn’t unarchive it. Try again.', 'Group chat options…', 'This group chat was deleted', 'Close all tabs', 'Close tab and its subthreads', 'Show subthreads ({n})', 'Hide subthreads ({n})', 'Subthread of {t}'],
-    'zh-CN': ['打开的对话', '新建对话', '关闭标签（不会删除对话）', '关闭标签：', '未命名对话', '关闭标签', '关闭其他标签', '关闭右侧标签', '对话选项…', '侧栏里没有这个对话', '在新窗口中打开', '放回主窗口', '这个对话已归档', '这个对话已被删除', '归档的对话不会出现在侧栏里。取消归档就能接着聊。', '它已经打不开了，可以关掉这个标签。', '取消归档并打开', '取消归档没成功，再试一次。', '群聊选项…', '这个群聊已被删除', '关闭所有标签', '关闭标签及其子对话', '展开子对话（{n}）', '收起子对话（{n}）', '{t} 的子对话'],
-    'zh-TW': ['已開啟的對話', '新增對話', '關閉分頁（不會刪除對話）', '關閉分頁：', '未命名對話', '關閉分頁', '關閉其他分頁', '關閉右側分頁', '對話選項…', '側邊欄裡沒有這個對話', '在新視窗中開啟', '放回主視窗', '這個對話已歸檔', '這個對話已被刪除', '歸檔的對話不會出現在側邊欄。取消歸檔就能接著聊。', '它已經打不開了，可以關掉這個分頁。', '取消歸檔並開啟', '取消歸檔沒有成功，請再試一次。', '群聊選項…', '這個群聊已被刪除', '關閉所有分頁', '關閉分頁及其子對話', '展開子對話（{n}）', '收合子對話（{n}）', '{t} 的子對話'],
-    ja: ['開いているスレッド', '新しいチャット', 'タブを閉じる（スレッドは削除されません）', 'タブを閉じる：', '無題のスレッド', 'タブを閉じる', '他のタブを閉じる', '右側のタブを閉じる', 'スレッドのオプション…', 'サイドバーにありません', '新しいウインドウで開く', 'メインウインドウに戻す', 'このスレッドはアーカイブされています', 'このスレッドは削除されました', 'アーカイブしたスレッドはサイドバーに表示されません。アーカイブを解除すると続きから再開できます。', 'もう開けません。このタブは閉じてかまいません。', 'アーカイブを解除して開く', 'アーカイブを解除できませんでした。もう一度お試しください。', 'グループチャットのオプション…', 'このグループチャットは削除されました', 'すべてのタブを閉じる', 'タブとサブスレッドを閉じる', 'サブスレッドを表示（{n}）', 'サブスレッドを隠す（{n}）', '{t} のサブスレッド'],
-    ko: ['열린 스레드', '새 채팅', '탭 닫기(스레드는 삭제되지 않음)', '탭 닫기: ', '제목 없는 스레드', '탭 닫기', '다른 탭 닫기', '오른쪽 탭 닫기', '스레드 옵션…', '사이드바에 없음', '새 창에서 열기', '메인 창으로 되돌리기', '보관된 스레드입니다', '삭제된 스레드입니다', '보관된 스레드는 사이드바에 표시되지 않습니다. 보관을 해제하면 이어서 대화할 수 있습니다.', '더 이상 열 수 없습니다. 이 탭은 닫아도 됩니다.', '보관 해제 후 열기', '보관을 해제하지 못했습니다. 다시 시도해 주세요.', '그룹 채팅 옵션…', '삭제된 그룹 채팅입니다', '모든 탭 닫기', '탭과 하위 스레드 닫기', '하위 스레드 보기({n})', '하위 스레드 숨기기({n})', '{t}의 하위 스레드'],
-    es: ['Conversaciones abiertas', 'Nuevo chat', 'Cerrar pestaña (la conversación no se elimina)', 'Cerrar pestaña: ', 'Conversación sin título', 'Cerrar pestaña', 'Cerrar las demás pestañas', 'Cerrar pestañas a la derecha', 'Opciones de la conversación…', 'No está en la barra lateral', 'Abrir en una ventana nueva', 'Devolver a la ventana principal', 'Esta conversación está archivada', 'Esta conversación se eliminó', 'Las conversaciones archivadas no aparecen en la barra lateral. Desarchívala para seguir donde la dejaste.', 'Ya no se puede abrir. Puedes cerrar esta pestaña.', 'Desarchivar y abrir', 'No se pudo desarchivar. Inténtalo de nuevo.', 'Opciones del chat grupal…', 'Este chat grupal se eliminó', 'Cerrar todas las pestañas', 'Cerrar la pestaña y sus subconversaciones', 'Mostrar subconversaciones ({n})', 'Ocultar subconversaciones ({n})', 'Subconversación de {t}'],
-    fr: ['Conversations ouvertes', 'Nouveau chat', 'Fermer l’onglet (la conversation est conservée)', 'Fermer l’onglet : ', 'Conversation sans titre', 'Fermer l’onglet', 'Fermer les autres onglets', 'Fermer les onglets à droite', 'Options de la conversation…', 'Absente de la barre latérale', 'Ouvrir dans une nouvelle fenêtre', 'Remettre dans la fenêtre principale', 'Cette conversation est archivée', 'Cette conversation a été supprimée', 'Les conversations archivées n’apparaissent plus dans la barre latérale. Désarchivez-la pour reprendre là où vous en étiez.', 'Elle ne peut plus être ouverte. Vous pouvez fermer cet onglet.', 'Désarchiver et ouvrir', 'Impossible de la désarchiver. Réessayez.', 'Options du chat de groupe…', 'Ce chat de groupe a été supprimé', 'Fermer tous les onglets', 'Fermer l’onglet et ses sous-conversations', 'Afficher les sous-conversations ({n})', 'Masquer les sous-conversations ({n})', 'Sous-conversation de {t}'],
-    de: ['Geöffnete Threads', 'Neuer Chat', 'Tab schließen (Thread bleibt erhalten)', 'Tab schließen: ', 'Unbenannter Thread', 'Tab schließen', 'Andere Tabs schließen', 'Tabs rechts schließen', 'Thread-Optionen…', 'Nicht in der Seitenleiste', 'In neuem Fenster öffnen', 'Zurück ins Hauptfenster', 'Dieser Thread ist archiviert', 'Dieser Thread wurde gelöscht', 'Archivierte Threads erscheinen nicht in der Seitenleiste. Hol ihn aus dem Archiv, um weiterzumachen.', 'Er lässt sich nicht mehr öffnen. Du kannst diesen Tab schließen.', 'Aus dem Archiv holen und öffnen', 'Das hat nicht geklappt. Versuch es noch einmal.', 'Gruppenchat-Optionen…', 'Dieser Gruppenchat wurde gelöscht', 'Alle Tabs schließen', 'Tab und seine Unter-Threads schließen', 'Unter-Threads anzeigen ({n})', 'Unter-Threads ausblenden ({n})', 'Unter-Thread von {t}'],
-    it: ['Conversazioni aperte', 'Nuova chat', 'Chiudi scheda (la conversazione resta)', 'Chiudi scheda: ', 'Conversazione senza titolo', 'Chiudi scheda', 'Chiudi le altre schede', 'Chiudi le schede a destra', 'Opzioni conversazione…', 'Non presente nella barra laterale', 'Apri in una nuova finestra', 'Riporta nella finestra principale', 'Questa conversazione è archiviata', 'Questa conversazione è stata eliminata', 'Le conversazioni archiviate non compaiono nella barra laterale. Ripristinala per riprendere da dove eri rimasto.', 'Non si può più aprire. Puoi chiudere questa scheda.', 'Ripristina e apri', 'Ripristino non riuscito. Riprova.', 'Opzioni chat di gruppo…', 'Questa chat di gruppo è stata eliminata', 'Chiudi tutte le schede', 'Chiudi la scheda e le sue sottoconversazioni', 'Mostra sottoconversazioni ({n})', 'Nascondi sottoconversazioni ({n})', 'Sottoconversazione di {t}'],
-    pt: ['Conversas abertas', 'Novo chat', 'Fechar aba (a conversa não é excluída)', 'Fechar aba: ', 'Conversa sem título', 'Fechar aba', 'Fechar outras abas', 'Fechar abas à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir em nova janela', 'Voltar para a janela principal', 'Esta conversa está arquivada', 'Esta conversa foi excluída', 'Conversas arquivadas não aparecem na barra lateral. Desarquive para continuar de onde parou.', 'Ela não pode mais ser aberta. Você pode fechar esta aba.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente de novo.', 'Opções do chat em grupo…', 'Este chat em grupo foi excluído', 'Fechar todas as abas', 'Fechar aba e suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}'],
-    'pt-PT': ['Conversas abertas', 'Novo chat', 'Fechar separador (a conversa não é eliminada)', 'Fechar separador: ', 'Conversa sem título', 'Fechar separador', 'Fechar os outros separadores', 'Fechar separadores à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir numa nova janela', 'Voltar à janela principal', 'Esta conversa está arquivada', 'Esta conversa foi eliminada', 'As conversas arquivadas não aparecem na barra lateral. Desarquive-a para continuar onde parou.', 'Já não pode ser aberta. Pode fechar este separador.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente novamente.', 'Opções do chat de grupo…', 'Este chat de grupo foi eliminado', 'Fechar todos os separadores', 'Fechar separador e as suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}'],
-    nl: ['Geopende gesprekken', 'Nieuwe chat', 'Tabblad sluiten (gesprek blijft bewaard)', 'Tabblad sluiten: ', 'Naamloos gesprek', 'Tabblad sluiten', 'Andere tabbladen sluiten', 'Tabbladen rechts sluiten', 'Gespreksopties…', 'Niet in de zijbalk', 'Openen in nieuw venster', 'Terug naar hoofdvenster', 'Dit gesprek is gearchiveerd', 'Dit gesprek is verwijderd', 'Gearchiveerde gesprekken staan niet in de zijbalk. Haal het uit het archief om verder te gaan.', 'Het kan niet meer worden geopend. Je kunt dit tabblad sluiten.', 'Uit archief halen en openen', 'Dat lukte niet. Probeer het opnieuw.', 'Groepschatopties…', 'Deze groepschat is verwijderd', 'Alle tabbladen sluiten', 'Tabblad en subgesprekken sluiten', 'Subgesprekken tonen ({n})', 'Subgesprekken verbergen ({n})', 'Subgesprek van {t}'],
-    pl: ['Otwarte wątki', 'Nowy czat', 'Zamknij kartę (wątek pozostaje)', 'Zamknij kartę: ', 'Wątek bez tytułu', 'Zamknij kartę', 'Zamknij pozostałe karty', 'Zamknij karty po prawej', 'Opcje wątku…', 'Brak na pasku bocznym', 'Otwórz w nowym oknie', 'Przenieś do głównego okna', 'Ten wątek jest zarchiwizowany', 'Ten wątek został usunięty', 'Zarchiwizowane wątki nie pojawiają się na pasku bocznym. Przywróć go z archiwum, aby kontynuować.', 'Nie można go już otworzyć. Możesz zamknąć tę kartę.', 'Przywróć i otwórz', 'Nie udało się przywrócić. Spróbuj ponownie.', 'Opcje czatu grupowego…', 'Ten czat grupowy został usunięty', 'Zamknij wszystkie karty', 'Zamknij kartę i jej podwątki', 'Pokaż podwątki ({n})', 'Ukryj podwątki ({n})', 'Podwątek: {t}'],
-    ru: ['Открытые чаты', 'Новый чат', 'Закрыть вкладку (чат не удаляется)', 'Закрыть вкладку: ', 'Чат без названия', 'Закрыть вкладку', 'Закрыть другие вкладки', 'Закрыть вкладки справа', 'Параметры чата…', 'Нет на боковой панели', 'Открыть в новом окне', 'Вернуть в главное окно', 'Этот чат в архиве', 'Этот чат удалён', 'Архивные чаты не показываются на боковой панели. Верните его из архива, чтобы продолжить.', 'Его больше нельзя открыть. Эту вкладку можно закрыть.', 'Вернуть из архива и открыть', 'Не получилось вернуть из архива. Попробуйте ещё раз.', 'Параметры группового чата…', 'Этот групповой чат удалён', 'Закрыть все вкладки', 'Закрыть вкладку и её подчаты', 'Показать подчаты ({n})', 'Скрыть подчаты ({n})', 'Подчат: {t}'],
-    uk: ['Відкриті чати', 'Новий чат', 'Закрити вкладку (чат не видаляється)', 'Закрити вкладку: ', 'Чат без назви', 'Закрити вкладку', 'Закрити інші вкладки', 'Закрити вкладки праворуч', 'Параметри чату…', 'Немає на бічній панелі', 'Відкрити в новому вікні', 'Повернути в головне вікно', 'Цей чат в архіві', 'Цей чат видалено', 'Архівні чати не показуються на бічній панелі. Поверніть його з архіву, щоб продовжити.', 'Його більше не можна відкрити. Цю вкладку можна закрити.', 'Повернути з архіву й відкрити', 'Не вдалося повернути з архіву. Спробуйте ще раз.', 'Параметри групового чату…', 'Цей груповий чат видалено', 'Закрити всі вкладки', 'Закрити вкладку та її підчати', 'Показати підчати ({n})', 'Сховати підчати ({n})', 'Підчат: {t}'],
-    tr: ['Açık sohbetler', 'Yeni sohbet', 'Sekmeyi kapat (sohbet silinmez)', 'Sekmeyi kapat: ', 'Adsız sohbet', 'Sekmeyi kapat', 'Diğer sekmeleri kapat', 'Sağdaki sekmeleri kapat', 'Sohbet seçenekleri…', 'Kenar çubuğunda yok', 'Yeni pencerede aç', 'Ana pencereye geri taşı', 'Bu sohbet arşivlendi', 'Bu sohbet silindi', 'Arşivlenen sohbetler kenar çubuğunda görünmez. Kaldığın yerden devam etmek için arşivden çıkar.', 'Artık açılamıyor. Bu sekmeyi kapatabilirsin.', 'Arşivden çıkar ve aç', 'Arşivden çıkarılamadı. Tekrar dene.', 'Grup sohbeti seçenekleri…', 'Bu grup sohbeti silindi', 'Tüm sekmeleri kapat', 'Sekmeyi ve alt sohbetlerini kapat', 'Alt sohbetleri göster ({n})', 'Alt sohbetleri gizle ({n})', '{t} alt sohbeti'],
-    vi: ['Cuộc trò chuyện đang mở', 'Cuộc trò chuyện mới', 'Đóng thẻ (không xóa cuộc trò chuyện)', 'Đóng thẻ: ', 'Cuộc trò chuyện chưa đặt tên', 'Đóng thẻ', 'Đóng các thẻ khác', 'Đóng các thẻ bên phải', 'Tùy chọn cuộc trò chuyện…', 'Không có trong thanh bên', 'Mở trong cửa sổ mới', 'Đưa về cửa sổ chính', 'Cuộc trò chuyện này đã được lưu trữ', 'Cuộc trò chuyện này đã bị xóa', 'Cuộc trò chuyện đã lưu trữ không hiện trong thanh bên. Bỏ lưu trữ để tiếp tục.', 'Không thể mở nữa. Bạn có thể đóng thẻ này.', 'Bỏ lưu trữ và mở', 'Không bỏ lưu trữ được. Hãy thử lại.', 'Tùy chọn trò chuyện nhóm…', 'Cuộc trò chuyện nhóm này đã bị xóa', 'Đóng tất cả các thẻ', 'Đóng thẻ và các cuộc trò chuyện con', 'Hiện cuộc trò chuyện con ({n})', 'Ẩn cuộc trò chuyện con ({n})', 'Cuộc trò chuyện con của {t}'],
-    id: ['Percakapan terbuka', 'Chat baru', 'Tutup tab (percakapan tidak dihapus)', 'Tutup tab: ', 'Percakapan tanpa judul', 'Tutup tab', 'Tutup tab lain', 'Tutup tab di sebelah kanan', 'Opsi percakapan…', 'Tidak ada di bilah samping', 'Buka di jendela baru', 'Kembalikan ke jendela utama', 'Percakapan ini diarsipkan', 'Percakapan ini sudah dihapus', 'Percakapan yang diarsipkan tidak muncul di bilah samping. Batalkan arsip untuk melanjutkan.', 'Percakapan ini tidak bisa dibuka lagi. Anda bisa menutup tab ini.', 'Batalkan arsip dan buka', 'Gagal membatalkan arsip. Coba lagi.', 'Opsi obrolan grup…', 'Obrolan grup ini sudah dihapus', 'Tutup semua tab', 'Tutup tab beserta subpercakapannya', 'Tampilkan subpercakapan ({n})', 'Sembunyikan subpercakapan ({n})', 'Subpercakapan dari {t}'],
-    th: ['แชทที่เปิดอยู่', 'แชทใหม่', 'ปิดแท็บ (แชทจะไม่ถูกลบ)', 'ปิดแท็บ: ', 'แชทที่ไม่มีชื่อ', 'ปิดแท็บ', 'ปิดแท็บอื่น', 'ปิดแท็บทางขวา', 'ตัวเลือกแชท…', 'ไม่อยู่ในแถบด้านข้าง', 'เปิดในหน้าต่างใหม่', 'ย้ายกลับไปหน้าต่างหลัก', 'แชทนี้ถูกเก็บถาวรแล้ว', 'แชทนี้ถูกลบแล้ว', 'แชทที่เก็บถาวรจะไม่แสดงในแถบด้านข้าง เลิกเก็บถาวรเพื่อคุยต่อ', 'เปิดแชทนี้ไม่ได้แล้ว ปิดแท็บนี้ได้เลย', 'เลิกเก็บถาวรและเปิด', 'เลิกเก็บถาวรไม่สำเร็จ ลองอีกครั้ง', 'ตัวเลือกแชทกลุ่ม…', 'แชทกลุ่มนี้ถูกลบแล้ว', 'ปิดแท็บทั้งหมด', 'ปิดแท็บและแชทย่อย', 'แสดงแชทย่อย ({n})', 'ซ่อนแชทย่อย ({n})', 'แชทย่อยของ {t}'],
+    en: ['Open threads', 'New chat', 'Close tab (the thread is kept)', 'Close tab: ', 'Untitled thread', 'Close tab', 'Close other tabs', 'Close tabs to the right', 'Thread options…', 'Not in the sidebar', 'Open in new window', 'Move back to main window', 'This thread was archived', 'This thread was deleted', 'Archived threads stay out of the sidebar. Unarchive it to pick up where you left off.', 'It can’t be opened anymore. You can close this tab.', 'Unarchive and open', 'Couldn’t unarchive it. Try again.', 'Group chat options…', 'This group chat was deleted', 'Close all tabs', 'Close tab and its subthreads', 'Show subthreads ({n})', 'Hide subthreads ({n})', 'Subthread of {t}', 'Tab bar settings', 'Group by project', 'Agent icons', '⌘1–⌘9 shortcuts', 'Drag off to pop out', 'Language', 'Follow app', 'Expand {t} ({n})', 'Collapse {t} ({n})'],
+    'zh-CN': ['打开的对话', '新建对话', '关闭标签（不会删除对话）', '关闭标签：', '未命名对话', '关闭标签', '关闭其他标签', '关闭右侧标签', '对话选项…', '侧栏里没有这个对话', '在新窗口中打开', '放回主窗口', '这个对话已归档', '这个对话已被删除', '归档的对话不会出现在侧栏里。取消归档就能接着聊。', '它已经打不开了，可以关掉这个标签。', '取消归档并打开', '取消归档没成功，再试一次。', '群聊选项…', '这个群聊已被删除', '关闭所有标签', '关闭标签及其子对话', '展开子对话（{n}）', '收起子对话（{n}）', '{t} 的子对话', '标签栏设置', '按项目分组', '显示 Agent 图标', '⌘1–⌘9 快捷键', '拖出开新窗口', '语言', '跟随应用', '展开 {t}（{n}）', '收起 {t}（{n}）'],
+    'zh-TW': ['已開啟的對話', '新增對話', '關閉分頁（不會刪除對話）', '關閉分頁：', '未命名對話', '關閉分頁', '關閉其他分頁', '關閉右側分頁', '對話選項…', '側邊欄裡沒有這個對話', '在新視窗中開啟', '放回主視窗', '這個對話已歸檔', '這個對話已被刪除', '歸檔的對話不會出現在側邊欄。取消歸檔就能接著聊。', '它已經打不開了，可以關掉這個分頁。', '取消歸檔並開啟', '取消歸檔沒有成功，請再試一次。', '群聊選項…', '這個群聊已被刪除', '關閉所有分頁', '關閉分頁及其子對話', '展開子對話（{n}）', '收合子對話（{n}）', '{t} 的子對話', '分頁列設定', '依專案分組', '顯示 Agent 圖示', '⌘1–⌘9 快捷鍵', '拖出開新視窗', '語言', '跟隨應用', '展開 {t}（{n}）', '收合 {t}（{n}）'],
+    ja: ['開いているスレッド', '新しいチャット', 'タブを閉じる（スレッドは削除されません）', 'タブを閉じる：', '無題のスレッド', 'タブを閉じる', '他のタブを閉じる', '右側のタブを閉じる', 'スレッドのオプション…', 'サイドバーにありません', '新しいウインドウで開く', 'メインウインドウに戻す', 'このスレッドはアーカイブされています', 'このスレッドは削除されました', 'アーカイブしたスレッドはサイドバーに表示されません。アーカイブを解除すると続きから再開できます。', 'もう開けません。このタブは閉じてかまいません。', 'アーカイブを解除して開く', 'アーカイブを解除できませんでした。もう一度お試しください。', 'グループチャットのオプション…', 'このグループチャットは削除されました', 'すべてのタブを閉じる', 'タブとサブスレッドを閉じる', 'サブスレッドを表示（{n}）', 'サブスレッドを隠す（{n}）', '{t} のサブスレッド', 'タブバーの設定', 'プロジェクト別にグループ化', 'Agent アイコン', '⌘1–⌘9 ショートカット', 'ドラッグで別ウインドウ', '言語', 'アプリに合わせる', '{t} を展開（{n}）', '{t} を折りたたむ（{n}）'],
+    ko: ['열린 스레드', '새 채팅', '탭 닫기(스레드는 삭제되지 않음)', '탭 닫기: ', '제목 없는 스레드', '탭 닫기', '다른 탭 닫기', '오른쪽 탭 닫기', '스레드 옵션…', '사이드바에 없음', '새 창에서 열기', '메인 창으로 되돌리기', '보관된 스레드입니다', '삭제된 스레드입니다', '보관된 스레드는 사이드바에 표시되지 않습니다. 보관을 해제하면 이어서 대화할 수 있습니다.', '더 이상 열 수 없습니다. 이 탭은 닫아도 됩니다.', '보관 해제 후 열기', '보관을 해제하지 못했습니다. 다시 시도해 주세요.', '그룹 채팅 옵션…', '삭제된 그룹 채팅입니다', '모든 탭 닫기', '탭과 하위 스레드 닫기', '하위 스레드 보기({n})', '하위 스레드 숨기기({n})', '{t}의 하위 스레드', '탭 막대 설정', '프로젝트별 그룹화', 'Agent 아이콘', '⌘1–⌘9 단축키', '드래그해 새 창 열기', '언어', '앱 언어 따르기', '{t} 펼치기({n})', '{t} 접기({n})'],
+    es: ['Conversaciones abiertas', 'Nuevo chat', 'Cerrar pestaña (la conversación no se elimina)', 'Cerrar pestaña: ', 'Conversación sin título', 'Cerrar pestaña', 'Cerrar las demás pestañas', 'Cerrar pestañas a la derecha', 'Opciones de la conversación…', 'No está en la barra lateral', 'Abrir en una ventana nueva', 'Devolver a la ventana principal', 'Esta conversación está archivada', 'Esta conversación se eliminó', 'Las conversaciones archivadas no aparecen en la barra lateral. Desarchívala para seguir donde la dejaste.', 'Ya no se puede abrir. Puedes cerrar esta pestaña.', 'Desarchivar y abrir', 'No se pudo desarchivar. Inténtalo de nuevo.', 'Opciones del chat grupal…', 'Este chat grupal se eliminó', 'Cerrar todas las pestañas', 'Cerrar la pestaña y sus subconversaciones', 'Mostrar subconversaciones ({n})', 'Ocultar subconversaciones ({n})', 'Subconversación de {t}', 'Ajustes de pestañas', 'Agrupar por proyecto', 'Iconos de agente', 'Atajos ⌘1–⌘9', 'Arrastrar a ventana nueva', 'Idioma', 'Seguir la app', 'Expandir {t} ({n})', 'Contraer {t} ({n})'],
+    fr: ['Conversations ouvertes', 'Nouveau chat', 'Fermer l’onglet (la conversation est conservée)', 'Fermer l’onglet : ', 'Conversation sans titre', 'Fermer l’onglet', 'Fermer les autres onglets', 'Fermer les onglets à droite', 'Options de la conversation…', 'Absente de la barre latérale', 'Ouvrir dans une nouvelle fenêtre', 'Remettre dans la fenêtre principale', 'Cette conversation est archivée', 'Cette conversation a été supprimée', 'Les conversations archivées n’apparaissent plus dans la barre latérale. Désarchivez-la pour reprendre là où vous en étiez.', 'Elle ne peut plus être ouverte. Vous pouvez fermer cet onglet.', 'Désarchiver et ouvrir', 'Impossible de la désarchiver. Réessayez.', 'Options du chat de groupe…', 'Ce chat de groupe a été supprimé', 'Fermer tous les onglets', 'Fermer l’onglet et ses sous-conversations', 'Afficher les sous-conversations ({n})', 'Masquer les sous-conversations ({n})', 'Sous-conversation de {t}', 'Réglages des onglets', 'Grouper par projet', 'Icônes d’agent', 'Raccourcis ⌘1–⌘9', 'Glisser pour détacher', 'Langue', 'Suivre l’app', 'Déplier {t} ({n})', 'Replier {t} ({n})'],
+    de: ['Geöffnete Threads', 'Neuer Chat', 'Tab schließen (Thread bleibt erhalten)', 'Tab schließen: ', 'Unbenannter Thread', 'Tab schließen', 'Andere Tabs schließen', 'Tabs rechts schließen', 'Thread-Optionen…', 'Nicht in der Seitenleiste', 'In neuem Fenster öffnen', 'Zurück ins Hauptfenster', 'Dieser Thread ist archiviert', 'Dieser Thread wurde gelöscht', 'Archivierte Threads erscheinen nicht in der Seitenleiste. Hol ihn aus dem Archiv, um weiterzumachen.', 'Er lässt sich nicht mehr öffnen. Du kannst diesen Tab schließen.', 'Aus dem Archiv holen und öffnen', 'Das hat nicht geklappt. Versuch es noch einmal.', 'Gruppenchat-Optionen…', 'Dieser Gruppenchat wurde gelöscht', 'Alle Tabs schließen', 'Tab und seine Unter-Threads schließen', 'Unter-Threads anzeigen ({n})', 'Unter-Threads ausblenden ({n})', 'Unter-Thread von {t}', 'Tab-Einstellungen', 'Nach Projekt gruppieren', 'Agent-Symbole', '⌘1–⌘9-Kurzbefehle', 'Herausziehen für neues Fenster', 'Sprache', 'App folgen', '{t} einblenden ({n})', '{t} ausblenden ({n})'],
+    it: ['Conversazioni aperte', 'Nuova chat', 'Chiudi scheda (la conversazione resta)', 'Chiudi scheda: ', 'Conversazione senza titolo', 'Chiudi scheda', 'Chiudi le altre schede', 'Chiudi le schede a destra', 'Opzioni conversazione…', 'Non presente nella barra laterale', 'Apri in una nuova finestra', 'Riporta nella finestra principale', 'Questa conversazione è archiviata', 'Questa conversazione è stata eliminata', 'Le conversazioni archiviate non compaiono nella barra laterale. Ripristinala per riprendere da dove eri rimasto.', 'Non si può più aprire. Puoi chiudere questa scheda.', 'Ripristina e apri', 'Ripristino non riuscito. Riprova.', 'Opzioni chat di gruppo…', 'Questa chat di gruppo è stata eliminata', 'Chiudi tutte le schede', 'Chiudi la scheda e le sue sottoconversazioni', 'Mostra sottoconversazioni ({n})', 'Nascondi sottoconversazioni ({n})', 'Sottoconversazione di {t}', 'Impostazioni schede', 'Raggruppa per progetto', 'Icone agente', 'Scorciatoie ⌘1–⌘9', 'Trascina in nuova finestra', 'Lingua', 'Segui l’app', 'Espandi {t} ({n})', 'Comprimi {t} ({n})'],
+    pt: ['Conversas abertas', 'Novo chat', 'Fechar aba (a conversa não é excluída)', 'Fechar aba: ', 'Conversa sem título', 'Fechar aba', 'Fechar outras abas', 'Fechar abas à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir em nova janela', 'Voltar para a janela principal', 'Esta conversa está arquivada', 'Esta conversa foi excluída', 'Conversas arquivadas não aparecem na barra lateral. Desarquive para continuar de onde parou.', 'Ela não pode mais ser aberta. Você pode fechar esta aba.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente de novo.', 'Opções do chat em grupo…', 'Este chat em grupo foi excluído', 'Fechar todas as abas', 'Fechar aba e suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}', 'Configurações das abas', 'Agrupar por projeto', 'Ícones de agente', 'Atalhos ⌘1–⌘9', 'Arrastar para nova janela', 'Idioma', 'Seguir o app', 'Expandir {t} ({n})', 'Recolher {t} ({n})'],
+    'pt-PT': ['Conversas abertas', 'Novo chat', 'Fechar separador (a conversa não é eliminada)', 'Fechar separador: ', 'Conversa sem título', 'Fechar separador', 'Fechar os outros separadores', 'Fechar separadores à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir numa nova janela', 'Voltar à janela principal', 'Esta conversa está arquivada', 'Esta conversa foi eliminada', 'As conversas arquivadas não aparecem na barra lateral. Desarquive-a para continuar onde parou.', 'Já não pode ser aberta. Pode fechar este separador.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente novamente.', 'Opções do chat de grupo…', 'Este chat de grupo foi eliminado', 'Fechar todos os separadores', 'Fechar separador e as suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}', 'Definições dos separadores', 'Agrupar por projeto', 'Ícones de agente', 'Atalhos ⌘1–⌘9', 'Arrastar para nova janela', 'Idioma', 'Seguir a app', 'Expandir {t} ({n})', 'Recolher {t} ({n})'],
+    nl: ['Geopende gesprekken', 'Nieuwe chat', 'Tabblad sluiten (gesprek blijft bewaard)', 'Tabblad sluiten: ', 'Naamloos gesprek', 'Tabblad sluiten', 'Andere tabbladen sluiten', 'Tabbladen rechts sluiten', 'Gespreksopties…', 'Niet in de zijbalk', 'Openen in nieuw venster', 'Terug naar hoofdvenster', 'Dit gesprek is gearchiveerd', 'Dit gesprek is verwijderd', 'Gearchiveerde gesprekken staan niet in de zijbalk. Haal het uit het archief om verder te gaan.', 'Het kan niet meer worden geopend. Je kunt dit tabblad sluiten.', 'Uit archief halen en openen', 'Dat lukte niet. Probeer het opnieuw.', 'Groepschatopties…', 'Deze groepschat is verwijderd', 'Alle tabbladen sluiten', 'Tabblad en subgesprekken sluiten', 'Subgesprekken tonen ({n})', 'Subgesprekken verbergen ({n})', 'Subgesprek van {t}', 'Tabbladinstellingen', 'Groeperen op project', 'Agentpictogrammen', '⌘1–⌘9-sneltoetsen', 'Wegslepen naar nieuw venster', 'Taal', 'App volgen', '{t} uitklappen ({n})', '{t} inklappen ({n})'],
+    pl: ['Otwarte wątki', 'Nowy czat', 'Zamknij kartę (wątek pozostaje)', 'Zamknij kartę: ', 'Wątek bez tytułu', 'Zamknij kartę', 'Zamknij pozostałe karty', 'Zamknij karty po prawej', 'Opcje wątku…', 'Brak na pasku bocznym', 'Otwórz w nowym oknie', 'Przenieś do głównego okna', 'Ten wątek jest zarchiwizowany', 'Ten wątek został usunięty', 'Zarchiwizowane wątki nie pojawiają się na pasku bocznym. Przywróć go z archiwum, aby kontynuować.', 'Nie można go już otworzyć. Możesz zamknąć tę kartę.', 'Przywróć i otwórz', 'Nie udało się przywrócić. Spróbuj ponownie.', 'Opcje czatu grupowego…', 'Ten czat grupowy został usunięty', 'Zamknij wszystkie karty', 'Zamknij kartę i jej podwątki', 'Pokaż podwątki ({n})', 'Ukryj podwątki ({n})', 'Podwątek: {t}', 'Ustawienia paska kart', 'Grupuj według projektu', 'Ikony agentów', 'Skróty ⌘1–⌘9', 'Przeciągnij do nowego okna', 'Język', 'Jak aplikacja', 'Rozwiń {t} ({n})', 'Zwiń {t} ({n})'],
+    ru: ['Открытые чаты', 'Новый чат', 'Закрыть вкладку (чат не удаляется)', 'Закрыть вкладку: ', 'Чат без названия', 'Закрыть вкладку', 'Закрыть другие вкладки', 'Закрыть вкладки справа', 'Параметры чата…', 'Нет на боковой панели', 'Открыть в новом окне', 'Вернуть в главное окно', 'Этот чат в архиве', 'Этот чат удалён', 'Архивные чаты не показываются на боковой панели. Верните его из архива, чтобы продолжить.', 'Его больше нельзя открыть. Эту вкладку можно закрыть.', 'Вернуть из архива и открыть', 'Не получилось вернуть из архива. Попробуйте ещё раз.', 'Параметры группового чата…', 'Этот групповой чат удалён', 'Закрыть все вкладки', 'Закрыть вкладку и её подчаты', 'Показать подчаты ({n})', 'Скрыть подчаты ({n})', 'Подчат: {t}', 'Настройки вкладок', 'Группировать по проектам', 'Значки агентов', 'Клавиши ⌘1–⌘9', 'Перетаскивать в новое окно', 'Язык', 'Как в приложении', 'Развернуть {t} ({n})', 'Свернуть {t} ({n})'],
+    uk: ['Відкриті чати', 'Новий чат', 'Закрити вкладку (чат не видаляється)', 'Закрити вкладку: ', 'Чат без назви', 'Закрыть вкладку', 'Закрити інші вкладки', 'Закрити вкладки праворуч', 'Параметри чату…', 'Немає на бічній панелі', 'Відкрити в новому вікні', 'Повернути в головне вікно', 'Цей чат в архіві', 'Цей чат видалено', 'Архівні чати не показуються на бічній панелі. Поверніть його з архіву, щоб продовжити.', 'Його більше не можна відкрити. Цю вкладку можна закрити.', 'Повернути з архіву й відкрити', 'Не вдалося повернути з архіву. Спробуйте ще раз.', 'Параметри групового чату…', 'Цей груповий чат видалено', 'Закрити всі вкладки', 'Закрити вкладку та її підчати', 'Показати підчати ({n})', 'Сховати підчати ({n})', 'Підчат: {t}', 'Налаштування вкладок', 'Групувати за проєктами', 'Значки агентів', 'Клавіші ⌘1–⌘9', 'Перетягувати в нове вікно', 'Мова', 'Як у застосунку', 'Розгорнути {t} ({n})', 'Згорнути {t} ({n})'],
+    tr: ['Açık sohbetler', 'Yeni sohbet', 'Sekmeyi kapat (sohbet silinmez)', 'Sekmeyi kapat: ', 'Adsız sohbet', 'Sekmeyi kapat', 'Diğer sekmeleri kapat', 'Sağdaki sekmeleri kapat', 'Sohbet seçenekleri…', 'Kenar çubuğunda yok', 'Yeni pencerede aç', 'Ana pencereye geri taşı', 'Bu sohbet arşivlendi', 'Bu sohbet silindi', 'Arşivlenen sohbetler kenar çubuğunda görünmez. Kaldığın yerden devam etmek için arşivden çıkar.', 'Artık açılamıyor. Bu sekmeyi kapatabilirsin.', 'Arşivden çıkar ve aç', 'Arşivden çıkarılamadı. Tekrar dene.', 'Grup sohbeti seçenekleri…', 'Bu grup sohbeti silindi', 'Tüm sekmeleri kapat', 'Sekmeyi ve alt sohbetlerini kapat', 'Alt sohbetleri göster ({n})', 'Alt sohbetleri gizle ({n})', '{t} alt sohbeti', 'Sekme ayarları', 'Projeye göre grupla', 'Agent simgeleri', '⌘1–⌘9 kısayolları', 'Sürükleyip yeni pencerede aç', 'Dil', 'Uygulamayı izle', '{t} grubunu aç ({n})', '{t} grubunu daralt ({n})'],
+    vi: ['Cuộc trò chuyện đang mở', 'Cuộc trò chuyện mới', 'Đóng thẻ (không xóa cuộc trò chuyện)', 'Đóng thẻ: ', 'Cuộc trò chuyện chưa đặt tên', 'Đóng thẻ', 'Đóng các thẻ khác', 'Đóng các thẻ bên phải', 'Tùy chọn cuộc trò chuyện…', 'Không có trong thanh bên', 'Mở trong cửa sổ mới', 'Đưa về cửa sổ chính', 'Cuộc trò chuyện này đã được lưu trữ', 'Cuộc trò chuyện này đã bị xóa', 'Cuộc trò chuyện đã lưu trữ không hiện trong thanh bên. Bỏ lưu trữ để tiếp tục.', 'Không thể mở nữa. Bạn có thể đóng thẻ này.', 'Bỏ lưu trữ và mở', 'Không bỏ lưu trữ được. Hãy thử lại.', 'Tùy chọn trò chuyện nhóm…', 'Cuộc trò chuyện nhóm này đã bị xóa', 'Đóng tất cả các thẻ', 'Đóng thẻ và các cuộc trò chuyện con', 'Hiện cuộc trò chuyện con ({n})', 'Ẩn cuộc trò chuyện con ({n})', 'Cuộc trò chuyện con của {t}', 'Cài đặt thanh thẻ', 'Nhóm theo dự án', 'Biểu tượng Agent', 'Phím tắt ⌘1–⌘9', 'Kéo ra để mở cửa sổ mới', 'Ngôn ngữ', 'Theo ứng dụng', 'Mở rộng {t} ({n})', 'Thu gọn {t} ({n})'],
+    id: ['Percakapan terbuka', 'Chat baru', 'Tutup tab (percakapan tidak dihapus)', 'Tutup tab: ', 'Percakapan tanpa judul', 'Tutup tab', 'Tutup tab lain', 'Tutup tab di sebelah kanan', 'Opsi percakapan…', 'Tidak ada di bilah samping', 'Buka di jendela baru', 'Kembalikan ke jendela utama', 'Percakapan ini diarsipkan', 'Percakapan ini sudah dihapus', 'Percakapan yang diarsipkan tidak muncul di bilah samping. Batalkan arsip untuk melanjutkan.', 'Percakapan ini tidak bisa dibuka lagi. Anda bisa menutup tab ini.', 'Batalkan arsip dan buka', 'Gagal membatalkan arsip. Coba lagi.', 'Opsi obrolan grup…', 'Obrolan grup ini sudah dihapus', 'Tutup semua tab', 'Tutup tab beserta subpercakapannya', 'Tampilkan subpercakapan ({n})', 'Sembunyikan subpercakapan ({n})', 'Subpercakapan dari {t}', 'Pengaturan tab', 'Kelompokkan per proyek', 'Ikon Agent', 'Pintasan ⌘1–⌘9', 'Seret keluar ke jendela baru', 'Bahasa', 'Ikuti aplikasi', 'Luaskan {t} ({n})', 'Ciutkan {t} ({n})'],
+    th: ['แชทที่เปิดอยู่', 'แชทใหม่', 'ปิดแท็บ (แชทจะไม่ถูกลบ)', 'ปิดแท็บ: ', 'แชทที่ไม่มีชื่อ', 'ปิดแท็บ', 'ปิดแท็บอื่น', 'ปิดแท็บทางขวา', 'ตัวเลือกแชท…', 'ไม่อยู่ในแถบด้านข้าง', 'เปิดในหน้าต่างใหม่', 'ย้ายกลับไปหน้าต่างหลัก', 'แชทนี้ถูกเก็บถาวรแล้ว', 'แชทนี้ถูกลบแล้ว', 'แชทที่เก็บถาวรจะไม่แสดงในแถบด้านข้าง เลิกเก็บถาวรเพื่อคุยต่อ', 'เปิดแชทนี้ไม่ได้แล้ว ปิดแท็บนี้ได้เลย', 'เลิกเก็บถาวรและเปิด', 'เลิกเก็บถาวรไม่สำเร็จ ลองอีกครั้ง', 'ตัวเลือกแชทกลุ่ม…', 'แชทกลุ่มนี้ถูกลบแล้ว', 'ปิดแท็บทั้งหมด', 'ปิดแท็บและแชทย่อย', 'แสดงแชทย่อย ({n})', 'ซ่อนแชทย่อย ({n})', 'แชทย่อยของ {t}', 'ตั้งค่าแถบแท็บ', 'จัดกลุ่มตามโปรเจกต์', 'ไอคอน Agent', 'คีย์ลัด ⌘1–⌘9', 'ลากออกเพื่อเปิดหน้าต่างใหม่', 'ภาษา', 'ตามแอป', 'ขยาย {t} ({n})', 'ยุบ {t} ({n})'],
+  };
+  const LANG_NAMES = {
+    en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文', ja: '日本語', ko: '한국어',
+    es: 'Español', fr: 'Français', de: 'Deutsch', it: 'Italiano', pt: 'Português',
+    'pt-PT': 'Português (PT)', nl: 'Nederlands', pl: 'Polski', ru: 'Русский',
+    uk: 'Українська', tr: 'Türkçe', vi: 'Tiếng Việt', id: 'Bahasa Indonesia', th: 'ไทย',
   };
   const KEYS = ['bar', 'add', 'closeTip', 'closeLabel', 'untitled', 'close', 'closeOthers', 'closeRight', 'options', 'noRow', 'newWindow', 'moveBack', 'archivedTitle', 'deletedTitle', 'archivedNote', 'deletedNote', 'unarchive', 'unarchiveFailed', 'groupOptions', 'groupDeleted',
-    'closeAll', 'closeGroup', 'subsShow', 'subsHide', 'subOf'];
+    'closeAll', 'closeGroup', 'subsShow', 'subsHide', 'subOf',
+    'settings', 'groupByProject', 'showAgentIcons', 'shortcuts', 'dragToPopout', 'language', 'followApp', 'projExpand', 'projCollapse'];
   const fmt = (s, vars) => s.replace(/\{(\w)\}/g, (m, k) => vars[k] ?? m);
   // A thread started in this session keeps a client-side id ("client-new-thread:<uuid>") on its row.
   // CodexHost Web ids can also carry a prefix such as "web-remote:".
@@ -516,6 +525,12 @@
       const order = [...new Set([...units.map(u => rootOf(u[0], lineage)), ...groups.keys()])];
       return order.flatMap(r => groups.get(r) || []);
     }
+    if (plan.kind === 'subset') {
+      const ordered = units.slice(plan.lo, plan.hi + 1).map(u => rootOf(u[0], lineage));
+      const moving = new Set(ordered);
+      let k = 0;
+      return [...groups.keys()].flatMap(r => groups.get(moving.has(r) ? ordered[k++] : r) || []);
+    }
     const now = units.slice(plan.lo, plan.hi + 1).flat(), moving = new Set(now);
     const byId = new Map(tabs.map(t => [t.id, t]));
     let k = 0;
@@ -560,11 +575,179 @@
     return m;
   }
   function learn(learned, rows) { for (const [id, r] of rows) { if (r.parent) learned.set(id, r.parent); else if (r.top) learned.delete(id); } }
-  // Saved tabs: id, title, and the agent and parent when known.
-  function stored({ id, title, agent, parent }) {
+  // ---- Preferences & project grouping ----
+  const DEFAULT_PREFS = Object.freeze({
+    groupByProject: false,
+    showAgentIcons: true,
+    shortcuts: true,
+    dragToPopout: true,
+    language: 'auto',
+  });
+  function parsePrefs(raw) {
+    const out = { ...DEFAULT_PREFS };
+    if (!raw || typeof raw !== 'string') return out;
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+      for (const k of ['groupByProject', 'showAgentIcons', 'shortcuts', 'dragToPopout']) {
+        if (typeof data[k] === 'boolean') out[k] = data[k];
+      }
+      if (data.language === 'auto' || (typeof data.language === 'string' && Object.hasOwn(STRINGS, data.language))) {
+        out.language = data.language;
+      }
+    } catch {}
+    return out;
+  }
+  function pickLang(appLang, prefLang) {
+    if (prefLang && prefLang !== 'auto' && Object.hasOwn(STRINGS, prefLang)) return prefLang;
+    const tag = String(appLang || 'en');
+    const [base, region = ''] = tag.split('-'), reg = region.toUpperCase();
+    return base === 'zh' ? (/^(TW|HK|MO|HANT)$/.test(reg) || /hant/i.test(tag) ? 'zh-TW' : 'zh-CN')
+      : base === 'pt' && reg === 'PT' ? 'pt-PT' : STRINGS[base] ? base : 'en';
+  }
+  function restoreCollapsedProjects(raw) {
+    const out = {};
+    try {
+      const data = JSON.parse(raw || '{}');
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+      for (const [k, v] of Object.entries(data)) {
+        if (typeof k === 'string' && k.length > 0 && k.length <= 300 && typeof v === 'boolean') out[k] = v;
+      }
+    } catch {}
+    return out;
+  }
+  // Sidebar sections that are organizational views rather than real projects.
+  const IGNORED_SECTIONS = new Set([
+    'recent', 'pinned', 'threads', 'chats', 'group chats', 'groups', 'archived', 'drafts',
+    'all', 'today', 'yesterday', 'previous 7 days', 'previous 30 days', 'automations', 'skills',
+    '最近', '置顶', '置頂', '对话', '對話', '群聊', '归档', '歸檔', '全部', '草稿', '今天', '昨天',
+    'ピン留め', '最近のスレッド', '최근', '고정됨', 'épinglé', 'récent', 'angeheftet', 'zuletzt',
+  ]);
+  function normalizeProject(rawKey, rawName) {
+    let pKey = typeof rawKey === 'string' ? rawKey.trim() : '';
+    let pName = typeof rawName === 'string' ? rawName.trim() : '';
+    if (pKey && /[\\/]/.test(pKey)) {
+      const cleaned = pKey.replace(/[\\/]+$/, '');
+      if (cleaned) pKey = cleaned;
+      if (!pName) {
+        const seg = cleaned.split(/[\\/]/).filter(Boolean).pop() || '';
+        pName = seg;
+      }
+    }
+    if (!pName && pKey && !/^[\\/]+$/.test(pKey)) pName = pKey;
+    if (!pName) return null;
+    pName = pName.replace(/\s+/g, ' ').slice(0, 120);
+    if (!pName || IGNORED_SECTIONS.has(pName.toLowerCase())) return null;
+    if (!pKey) pKey = pName.toLowerCase();
+    pKey = pKey.slice(0, 300);
+    return { key: pKey, name: pName };
+  }
+  function isPathLike(s) {
+    return typeof s === 'string' && s.trim().length > 1 && /[\\/]/.test(s) && !/^[\\/]+$/.test(s.trim());
+  }
+  // Extract project { key, name } from a React fiber prop/context object or Web extension node.
+  // When `expectedId` is set (reading from a page-level fiber while the sidebar is hidden), only
+  // accept objects that either match `expectedId` or carry unambiguous workspace/cwd fields.
+  function projectFromProps(obj, expectedId = '') {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    const readNested = v => {
+      if (!v) return null;
+      if (typeof v === 'string') return isPathLike(v) ? normalizeProject(v, '') : normalizeProject('', v);
+      if (typeof v !== 'object' || Array.isArray(v)) return null;
+      const pPath = [v.cwd, v.path, v.root, v.rootPath, v.workspaceRoot, v.workspacePath, v.directory].find(isPathLike) || '';
+      const pName = [v.name, v.displayName, v.label, v.title].find(x => typeof x === 'string' && x.trim()) || '';
+      const pId = [v.id, v.workspaceId, v.projectId, v.key].find(x => typeof x === 'string' && x.trim()) || '';
+      if (!pPath && !pName) return null;
+      return normalizeProject(pPath || pId || pName, pName);
+    };
+    const readDirect = o => {
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+      const pPath = [o.cwd, o.workspaceRoot, o.workspacePath, o.projectPath, o.rootPath, o.repoRoot, o.workingDirectory].find(isPathLike) || '';
+      const pName = [o.projectName, o.workspaceName, o.folderName, o.repoName].find(x => typeof x === 'string' && x.trim()) || '';
+      const pId = [o.projectId, o.workspaceId, o.folderId].find(x => typeof x === 'string' && x.trim()) || '';
+      if (pPath || pName) return normalizeProject(pPath || pId || pName, pName);
+      for (const k of ['workspace', 'project', 'activeWorkspace', 'currentWorkspace', 'folder']) {
+        const res = readNested(o[k]);
+        if (res) return res;
+      }
+      return null;
+    };
+    const matchesId = o => {
+      if (!expectedId || !o || typeof o !== 'object') return false;
+      for (const k of ['id', 'threadId', 'conversationId', 'sessionId']) {
+        const v = o[k];
+        if (typeof v === 'string' && (v === expectedId || v === 'local:' + expectedId)) return true;
+      }
+      return false;
+    };
+    for (const k of ['thread', 'conversation', 'session', 'activeThread', 'currentThread', 'item']) {
+      const sub = obj[k];
+      if (sub && typeof sub === 'object' && (!expectedId || matchesId(sub))) {
+        const res = readDirect(sub);
+        if (res) return res;
+      }
+    }
+    if (!expectedId || matchesId(obj)) {
+      const res = readDirect(obj);
+      if (res) return res;
+    }
+    // Page-level workspace/cwd context providers do not carry a thread id, only unambiguous workspace fields.
+    if (expectedId) {
+      const pPath = [obj.cwd, obj.workspaceRoot, obj.workspacePath, obj.projectRoot, obj.rootPath].find(isPathLike) || '';
+      const pName = [obj.projectName, obj.workspaceName].find(x => typeof x === 'string' && x.trim()) || '';
+      if (pPath || pName) return normalizeProject(pPath || obj.workspaceId || obj.projectId || pName, pName);
+      for (const k of ['activeWorkspace', 'currentWorkspace']) {
+        const res = readNested(obj[k]);
+        if (res) return res;
+      }
+    }
+    return null;
+  }
+  // Group Row 1 main tabs by project in first-appearance order without mutating `tabs`.
+  // Tabs without a known project (including drafts and group chats) remain ungrouped.
+  // Returns `{ blocks, visibleHeads }` where `visibleHeads` is the on-screen Row 1 tab order.
+  function groupHeadsByProject(heads, allTabs, projectOf, isCollapsed, activeId, lineage) {
+    const activeRoot = activeId ? rootOf(activeId, lineage) : '';
+    const statusByRoot = new Map();
+    for (const t of allTabs || []) {
+      const rt = rootOf(t.id, lineage);
+      statusByRoot.set(rt, urgent(statusByRoot.get(rt) || '', t.status || ''));
+    }
+    const blocks = [], byProject = new Map();
+    for (const e of heads) {
+      const proj = e.tab?.draft || e.id.startsWith('group:') ? null : projectOf(e.id);
+      if (!proj) {
+        blocks.push({ kind: 'tab', entry: e });
+        continue;
+      }
+      let blk = byProject.get(proj.key);
+      if (!blk) {
+        blk = { kind: 'project', key: proj.key, name: proj.name, collapsed: !!isCollapsed(proj.key), active: false, count: 0, summary: '', items: [] };
+        byProject.set(proj.key, blk);
+        blocks.push(blk);
+      }
+      blk.items.push(e);
+    }
+    const visibleHeads = [];
+    for (const blk of blocks) {
+      if (blk.kind === 'tab') { visibleHeads.push(blk.entry); continue; }
+      blk.count = blk.items.length;
+      blk.active = !!activeRoot && blk.items.some(e => e.root === activeRoot);
+      if (blk.collapsed) {
+        blk.summary = blk.items.reduce((s, e) => urgent(urgent(urgent(s, e.tab?.status || ''), e.summary || ''), statusByRoot.get(e.root) || ''), '');
+      } else {
+        visibleHeads.push(...blk.items);
+      }
+    }
+    return { blocks, visibleHeads };
+  }
+  // Saved tabs: id, title, and the agent, parent and project when known.
+  function stored({ id, title, agent, parent, project }) {
     const t = { id, title };
     if (agent) t.agent = agent;
     if (isThread(id) && isThread(parent) && parent !== id) t.parent = parent;
+    const p = isThread(id) && project && typeof project === 'object' ? normalizeProject(project.key, project.name) : null;
+    if (p) t.project = p;
     return t;
   }
   function valid(t) { return t && typeof t.id === 'string' && ID.test(t.id) && typeof t.title === 'string' && (t.agent === undefined || AGENT.test(t.agent)); }
@@ -597,19 +780,22 @@
     const heads = entries.filter(e => e.head);
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
-  if (options?.test) return { phoneDevice, phoneView, STRINGS, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent };
+  if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
+    dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent,
+    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, normalizeProject, projectFromProps, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
   const OLD_UNTITLED = new Set(['未命名对话']);
+  const prefsKey = key + ':prefs', projKey = key + ':projects';
+  function readStore(k) { try { return store.getItem(k); } catch { return null; } }
+  let prefs = parsePrefs(readStore(prefsKey)), savedPrefs = '';
+  const collapsedProjects = restoreCollapsedProjects(readStore(projKey));
+  let savedProjects = '';
   let str = {}, lang = '';
   function localize() {
-    const tag = document.documentElement.lang || navigator.language || 'en';
-    if (tag === lang) return false;
-    lang = tag;
-    const [base, region = ''] = tag.split('-'), r = region.toUpperCase();
-    const pick = base === 'zh' ? (/^(TW|HK|MO|HANT)$/.test(r) || /hant/i.test(tag) ? 'zh-TW' : 'zh-CN')
-      : base === 'pt' && r === 'PT' ? 'pt-PT' : STRINGS[base] ? base : 'en';
+    const pick = pickLang(document.documentElement.lang || navigator.language || 'en', prefs.language);
+    if (pick === lang) return false;
+    lang = pick;
     str = Object.fromEntries(KEYS.map((k, i) => [k, STRINGS[pick][i]]));
     return true;
   }
@@ -621,18 +807,19 @@
   // pending: a tab the user just picked, shown as selected before the app catches up.
   // suppressed: tabs just closed; the app's thread is not added back while it is one of them (or in
   // the group of one), until the app has moved on.
-  let tabs = [], active = '', appActive = '', pending = null, scrolledTo = '';
+  let tabs = [], active = '', appActive = '', pending = null, scrolledTo = '', lastActiveRoot = '';
   let disposed = false, timer = 0, subEnterTimer = 0, saved = '', savedGroups = '', savedSubOrder = '';
   const suppressed = new Set();
-  try { tabs = JSON.parse(store.getItem(key) || '[]').filter(valid).slice(-MAX_TABS).map(stored); } catch {}
+  try { tabs = JSON.parse(readStore(key) || '[]').filter(valid).slice(-MAX_TABS).map(stored); } catch {}
   for (const tab of tabs) if (OLD_UNTITLED.has(tab.title)) tab.title = '';
   // Subthread groups: lineage (thread -> parent), what the sidebar taught us this session, which
   // groups are expanded (saved per main thread; absent means collapsed), custom Row 2 drag order
   // per main thread, stable first-seen discovery sequence, and what the bar shows.
-  const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), sideSeen = new Map(), firstSeen = new Map();
-  const expanded = restoreGroups(store.getItem(groupKey));
-  let subOrder = restoreSubOrder(store.getItem(subOrderKey));
-  let lineage = lineageFrom(new Map(), null, tabs, learned), discovered = [], viewTabs = tabs, entries = [], subRoot = '';
+  const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), learnedProject = new Map(), sideSeen = new Map(), firstSeen = new Map();
+  const expanded = restoreGroups(readStore(groupKey));
+  let subOrder = restoreSubOrder(readStore(subOrderKey));
+  let lineage = lineageFrom(new Map(), null, tabs, learned), discovered = [], viewTabs = tabs, entries = [], visibleHeads = [], projectBlocks = null, subRoot = '';
+  for (const tab of tabs) if (tab.project) learnedProject.set(tab.id, tab.project);
   const tabById = id => viewTabs.find(t => t.id === id) || tabs.find(t => t.id === id) || null;
   function syncView() { viewTabs = withDiscovered(tabs, lineage, discovered, subOrder); }
   function blocked(id) { return !!id && (suppressed.has(id) || (suppressed.size > 0 && suppressed.has(rootOf(id, lineage)))); }
@@ -782,6 +969,182 @@
     span.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2" stroke="currentColor" stroke-width="1.3"/><circle cx="10.8" cy="6.6" r="1.9" stroke="currentColor" stroke-width="1.3"/><path d="M2.2 12.6c.4-2 1.7-3.1 3.3-3.1s2.9 1.1 3.3 3.1M9.4 12.6c.3-1.4 1.2-2.2 2.4-2.2 1.1 0 1.9.8 2.2 2.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
     return span;
   }
+  // Read a thread's project from page DOM or React fiber (never touches SQLite or ~/.codex).
+  function projectFromFiber(el, expectedId = '', maxHops = 30) {
+    if (!el) return null;
+    try {
+      const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+      let f = fiberKey ? el[fiberKey] : null;
+      for (let i = 0; f && i < maxHops; i++, f = f.return) {
+        const res = projectFromProps(f.memoizedProps?.value, expectedId)
+          || projectFromProps(f.memoizedProps, expectedId);
+        if (res) return res;
+      }
+    } catch {}
+    return null;
+  }
+  const PROJ_KEY_ATTRS = ['data-workspace-path', 'data-workspace-root', 'data-cwd', 'data-project-path', 'data-workspace-id', 'data-project-id', 'data-sidebar-project', 'data-sidebar-workspace'];
+  const PROJ_NAME_ATTRS = ['data-project-name', 'data-workspace-name', 'data-sidebar-project-name', 'data-sidebar-workspace-name', 'data-sidebar-section'];
+  function projectFromAttrs(el, stopEl) {
+    for (let cur = el, hops = 0; cur && cur !== stopEl && cur !== document.body && hops < 10; cur = cur.parentElement, hops++) {
+      let pKey = '', pName = '';
+      for (const a of PROJ_KEY_ATTRS) { const v = cur.getAttribute?.(a); if (v) { pKey = v; break; } }
+      for (const a of PROJ_NAME_ATTRS) { const v = cur.getAttribute?.(a); if (v) { pName = v; break; } }
+      if (pKey || pName) {
+        const res = normalizeProject(pKey, pName);
+        if (res) return res;
+      }
+    }
+    return null;
+  }
+  function headerTextOf(el) {
+    if (!el) return '';
+    const explicit = el.querySelector?.('[data-project-title], [data-workspace-title], [data-folder-title], [title]');
+    const raw = explicit?.getAttribute?.('title') || explicit?.textContent || el.getAttribute?.('aria-label') || el.textContent || '';
+    return raw.trim().replace(/\s+\d+$/, '');
+  }
+  function projectFromDeskRow(el) {
+    if (!el) return null;
+    const sidebar = el.closest('aside, nav, [data-app-shell-sidebar]') || document.body;
+    const byAttr = projectFromAttrs(el, sidebar);
+    if (byAttr) return byAttr;
+    const byFiber = projectFromFiber(el, '', 25);
+    if (byFiber) return byFiber;
+    // Fallback: collapsible project section header in the sidebar DOM above this row.
+    const rowTitle = el.getAttribute(attr + 'title') || '';
+    for (let cur = el.parentElement, hops = 0; cur && cur !== sidebar && hops < 8; cur = cur.parentElement, hops++) {
+      const aria = cur.getAttribute?.('aria-label');
+      if (aria && aria !== rowTitle && !cur.matches?.(`[${attr}row]`)) {
+        const res = normalizeProject('', aria);
+        if (res) return res;
+      }
+      const labelled = cur.getAttribute?.('aria-labelledby');
+      if (labelled) {
+        const lbl = document.getElementById(labelled);
+        const res = normalizeProject('', headerTextOf(lbl));
+        if (res) return res;
+      }
+      const prev = cur.previousElementSibling;
+      if (prev && !prev.matches?.(`[${attr}row]`) && !prev.querySelector?.(`[${attr}row]`)) {
+        const toggle = prev.matches?.('button, [role="button"], h2, h3, h4, header') ? prev
+          : prev.querySelector?.('button[aria-expanded], [role="button"][aria-expanded], h2, h3, h4');
+        if (toggle) {
+          const res = normalizeProject('', headerTextOf(toggle));
+          if (res) return res;
+        }
+      }
+    }
+    return null;
+  }
+  // When the Codex desktop sidebar is hidden, walk React fibers on the active page (same pattern as pagePath).
+  function projectFromPage(activeId) {
+    if (!activeId || isGroup(activeId)) return null;
+    const roots = [
+      ...document.querySelectorAll('[data-app-shell-active-page="true"]'),
+      ...document.querySelectorAll('[data-app-shell-main-surface], main'),
+    ];
+    for (const el of roots) {
+      if (!visible(el)) continue;
+      const res = projectFromFiber(el, activeId, 200);
+      if (res) return res;
+    }
+    return null;
+  }
+  const WEB_PROJ_KEY = /^(?:workspace|project|folder|cwd):/;
+  function projectFromWebRow(el, rowKey) {
+    if (!el || !rowKey?.startsWith('session:')) return null;
+    const sidebar = el.closest('[data-cx-region="sidebar"]') || document.body;
+    const byAttr = projectFromAttrs(el, sidebar);
+    if (byAttr) return byAttr;
+    // 1. Ancestor group container inside the sidebar.
+    for (let cur = el.parentElement, hops = 0; cur && cur !== sidebar && hops < 8; cur = cur.parentElement, hops++) {
+      const ck = cur.getAttribute?.('data-row-key') || '';
+      if (WEB_PROJ_KEY.test(ck)) {
+        const res = normalizeProject(ck.replace(WEB_PROJ_KEY, ''), headerTextOf(cur.firstElementChild));
+        if (res) return res;
+      }
+      const aria = cur.getAttribute?.('aria-label');
+      if (aria) {
+        const res = normalizeProject('', aria);
+        if (res) return res;
+      }
+      const labelled = cur.getAttribute?.('aria-labelledby');
+      if (labelled) {
+        const res = normalizeProject('', headerTextOf(document.getElementById(labelled)));
+        if (res) return res;
+      }
+      const prev = cur.previousElementSibling;
+      if (prev && !prev.matches?.('[data-row-key^="session:"], [data-row-key^="recent:"]') && !prev.querySelector?.('[data-row-key^="session:"]')) {
+        const pk = prev.getAttribute?.('data-row-key') || '';
+        const toggle = WEB_PROJ_KEY.test(pk) ? prev
+          : prev.matches?.('[data-workspace-header], [data-project-header], button[aria-expanded], [role="button"][aria-expanded]') ? prev
+          : prev.querySelector?.('[data-workspace-header], [data-project-header], [data-workspace-title], [data-project-title], button[aria-expanded]');
+        if (toggle) {
+          const res = normalizeProject(WEB_PROJ_KEY.test(pk) ? pk.replace(WEB_PROJ_KEY, '') : '', headerTextOf(toggle));
+          if (res) return res;
+        }
+      }
+    }
+    // 2. Flat/virtualized list: scan preceding siblings for a workspace/project header row.
+    for (let sib = el.previousElementSibling, steps = 0; sib && steps < 200; sib = sib.previousElementSibling, steps++) {
+      const sk = sib.getAttribute?.('data-row-key') || '';
+      if (sk.startsWith('session:')) continue;
+      if (sk.startsWith('recent:') || sk.startsWith('pinned:') || sk.startsWith('group:')) break;
+      if (WEB_PROJ_KEY.test(sk)) {
+        const res = normalizeProject(sk.replace(WEB_PROJ_KEY, ''), headerTextOf(sib));
+        if (res) return res;
+        break;
+      }
+      if (sib.hasAttribute?.('data-workspace-header') || sib.hasAttribute?.('data-project-header') || sib.querySelector?.('[data-workspace-title], [data-project-title]')) {
+        const res = normalizeProject(sib.getAttribute?.('data-workspace-path') || sib.getAttribute?.('data-workspace-id') || '', headerTextOf(sib));
+        if (res) return res;
+        break;
+      }
+    }
+    return projectFromFiber(el, '', 25);
+  }
+  function projectFromWebApi(id, session) {
+    if (!isThread(id)) return null;
+    const tn = tree?.nodes?.[id];
+    const fromTree = tn ? projectFromProps(tn, id) : null;
+    if (fromTree) return fromTree;
+    const wid = tn?.workspaceId || tn?.projectId || '';
+    if (wid) {
+      const wObj = tree?.workspaces?.[wid] || tree?.projects?.[wid];
+      const fromMap = wObj ? projectFromProps(wObj, '') : null;
+      if (fromMap) return fromMap;
+    }
+    if (session?.id === id) return projectFromProps(session, id);
+    return null;
+  }
+  function recordProject(id, proj) {
+    if (!isThread(id) || !proj) return;
+    learnedProject.set(id, proj);
+  }
+  function projectOf(id) {
+    if (!isThread(id)) return null;
+    const tab = tabById(id);
+    if (tab?.draft) return null;
+    return learnedProject.get(id) || tab?.project || null;
+  }
+  function savePrefs() {
+    try {
+      const value = JSON.stringify(prefs);
+      if (value !== savedPrefs) { store.setItem(prefsKey, value); savedPrefs = value; }
+    } catch {}
+  }
+  function saveCollapsedProjects() {
+    try {
+      const value = JSON.stringify(collapsedProjects);
+      if (value !== savedProjects) { store.setItem(projKey, value); savedProjects = value; }
+    } catch {}
+  }
+  function toggleProject(pKey) {
+    if (collapsedProjects[pKey]) delete collapsedProjects[pKey];
+    else collapsedProjects[pKey] = true;
+    saveCollapsedProjects();
+    render(); layout();
+  }
   // A draft (CodexHost Web's new chat before its first message) has a tab but is never saved.
   function persist() {
     try { const value = JSON.stringify(tabs.filter(t => !t.draft).map(stored)); if (value !== saved) { store.setItem(key, value); saved = value; } } catch {}
@@ -791,6 +1154,12 @@
     for (const r of Object.keys(subOrder)) if (!roots.has(r)) delete subOrder[r];
     try { const value = JSON.stringify(expanded); if (value !== savedGroups) { store.setItem(groupKey, value); savedGroups = value; } } catch {}
     try { const value = JSON.stringify(subOrder); if (value !== savedSubOrder) { store.setItem(subOrderKey, value); savedSubOrder = value; } } catch {}
+    const projKeys = Object.keys(collapsedProjects);
+    if (projKeys.length > 100) {
+      const live = new Set(tabs.map(t => projectOf(t.id)?.key).filter(Boolean));
+      for (const k of projKeys) if (!live.has(k)) delete collapsedProjects[k];
+    }
+    saveCollapsedProjects();
   }
   // After the tab list or the lineage changed: every tab records its parent, a subthread tab gets
   // its main thread's tab (`make`), groups sit together, and the oldest tabs go over the limit.
@@ -815,16 +1184,21 @@
   const icon = {
     close: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
     plus: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
-    chevron: '<svg class="rt-chev" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    chevron: '<svg class="rt-chev" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    duck: '<svg width="15" height="15" viewBox="90 90 840 840" fill="none" stroke="currentColor" stroke-width="70" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M588 205C580 175 562 152 538 136M598 205C600 175 612 152 632 136"/><path d="M160 525C200 530 220 560 258 578C330 575 410 560 425 505C435 460 405 420 410 340C420 250 495 205 595 205C690 205 760 275 768 380L752 470C745 500 735 525 745 555C790 650 790 760 640 815C520 855 330 850 230 805C130 760 120 660 192 607C165 590 140 560 150 535Z"/><path d="M764 380C812 385 860 402 885 430C852 458 805 470 756 465"/><circle cx="662" cy="348" r="44" fill="currentColor" stroke="none"/></svg>',
   };
   const style = css ? Object.assign(document.createElement('style'), { textContent: css }) : null;
   const bar = document.createElement('nav');
   bar.id = 'ruoyu-chat-tabs';
   const mainRow = document.createElement('div'); mainRow.className = 'rt-row rt-main';
   const list = document.createElement('div'); list.className = 'rt-list'; list.setAttribute('role', 'tablist');
+  const actionsBox = document.createElement('div'); actionsBox.className = 'rt-actions';
+  const settingsBtn = document.createElement('button'); settingsBtn.className = 'rt-settings'; settingsBtn.type = 'button'; settingsBtn.innerHTML = icon.duck;
+  settingsBtn.setAttribute('aria-haspopup', 'dialog'); settingsBtn.setAttribute('aria-expanded', 'false'); settingsBtn.setAttribute('aria-controls', 'ruoyu-chat-tabs-prefs');
   const add = document.createElement('button'); add.className = 'rt-add'; add.type = 'button'; add.innerHTML = icon.plus;
   add.addEventListener('click', () => newChat(), opts);
-  mainRow.append(list, add);
+  actionsBox.append(settingsBtn, add);
+  mainRow.append(list, actionsBox);
   const subBar = document.createElement('div'); subBar.id = 'ruoyu-chat-tabs-sub'; subBar.className = 'rt-row rt-sub'; subBar.hidden = true;
   const subMark = document.createElement('span'); subMark.className = 'rt-sub-mark'; subMark.setAttribute('aria-hidden', 'true');
   const subList = document.createElement('div'); subList.className = 'rt-list rt-sub-list'; subList.setAttribute('role', 'tablist');
@@ -833,13 +1207,139 @@
   const menu = document.createElement('div'); menu.id = 'ruoyu-chat-tabs-menu'; menu.hidden = true;
   // role="menu" only while it is open: CodexHost treats any [role="menu"] in the page as an open
   // menu and blocks its keyboard shortcuts and menu bar commands, even when the element is hidden.
+  // Settings popover: owned by the tab bar, role="dialog" only while open.
+  const prefsEl = document.createElement('div'); prefsEl.id = 'ruoyu-chat-tabs-prefs'; prefsEl.hidden = true;
+  const prefsHead = document.createElement('div'); prefsHead.className = 'rt-prefs-head';
+  const prefsHeadIcon = document.createElement('span'); prefsHeadIcon.className = 'rt-prefs-icon'; prefsHeadIcon.innerHTML = icon.duck;
+  const prefsTitle = document.createElement('span'); prefsTitle.className = 'rt-prefs-title'; prefsTitle.id = 'ruoyu-chat-tabs-prefs-title';
+  prefsHead.append(prefsHeadIcon, prefsTitle);
+  const prefControls = {}, prefLabels = {}, prefRows = {};
+  function makeSwitchRow(prefName) {
+    const line = document.createElement('label'); line.className = 'rt-prefs-row';
+    const id = 'rt-pref-' + prefName;
+    line.setAttribute('for', id);
+    const txt = document.createElement('span'); txt.className = 'rt-prefs-label';
+    const input = document.createElement('input'); input.id = id; input.type = 'checkbox'; input.className = 'rt-switch';
+    input.setAttribute('role', 'switch');
+    input.addEventListener('change', () => {
+      prefs[prefName] = input.checked;
+      savePrefs();
+      if (prefName === 'groupByProject') { render(); layout(); if (prefs.groupByProject) schedule(); }
+      else if (prefName === 'showAgentIcons' || prefName === 'shortcuts') render();
+    }, opts);
+    line.append(txt, input);
+    prefControls[prefName] = input; prefLabels[prefName] = txt; prefRows[prefName] = line;
+    return line;
+  }
+  const prefsGroup1 = document.createElement('div'); prefsGroup1.className = 'rt-prefs-group';
+  prefsGroup1.append(makeSwitchRow('groupByProject'), makeSwitchRow('showAgentIcons'));
+  const prefsGroup2 = document.createElement('div'); prefsGroup2.className = 'rt-prefs-group';
+  prefsGroup2.append(makeSwitchRow('shortcuts'), makeSwitchRow('dragToPopout'));
+  const prefsGroup3 = document.createElement('div'); prefsGroup3.className = 'rt-prefs-group';
+  const langLine = document.createElement('label'); langLine.className = 'rt-prefs-row'; langLine.setAttribute('for', 'rt-pref-language');
+  const langTxt = document.createElement('span'); langTxt.className = 'rt-prefs-label';
+  const selectWrap = document.createElement('span'); selectWrap.className = 'rt-select-wrap';
+  const langSelect = document.createElement('select'); langSelect.id = 'rt-pref-language'; langSelect.className = 'rt-select';
+  const autoOpt = document.createElement('option'); autoOpt.value = 'auto';
+  langSelect.append(autoOpt);
+  for (const code of Object.keys(STRINGS)) {
+    const opt = document.createElement('option'); opt.value = code; opt.textContent = LANG_NAMES[code] || code;
+    langSelect.append(opt);
+  }
+  langSelect.addEventListener('change', () => {
+    const val = langSelect.value;
+    prefs.language = val === 'auto' || Object.hasOwn(STRINGS, val) ? val : 'auto';
+    savePrefs();
+    if (localize()) { labels(); fillPrefs(); hideMenu(); render(); if (web) fillGone(); }
+  }, opts);
+  selectWrap.append(langSelect);
+  selectWrap.insertAdjacentHTML('beforeend', icon.chevron);
+  langLine.append(langTxt, selectWrap);
+  prefControls.language = langSelect; prefLabels.language = langTxt;
+  prefsGroup3.append(langLine);
+  prefsEl.append(prefsHead, prefsGroup1, prefsGroup2, prefsGroup3);
+  function fillPrefs() {
+    prefsTitle.textContent = str.settings;
+    for (const k of ['groupByProject', 'showAgentIcons', 'shortcuts', 'dragToPopout']) {
+      prefLabels[k].textContent = str[k];
+      prefControls[k].checked = !!prefs[k];
+    }
+    prefRows.dragToPopout.hidden = !popper;
+    prefLabels.language.textContent = str.language;
+    autoOpt.textContent = str.followApp;
+    langSelect.value = prefs.language;
+  }
+  function placePrefs() {
+    if (prefsEl.hidden) return;
+    const br = settingsBtn.getBoundingClientRect(), pr = prefsEl.getBoundingClientRect();
+    const w = pr.width || 272, h = pr.height || 240, gap = 6;
+    const left = Math.max(8, Math.min(br.right - w, innerWidth - w - 8));
+    const below = br.bottom + gap + h <= innerHeight - 8 || br.top - gap - h < 8;
+    const top = below ? Math.min(br.bottom + gap, Math.max(8, innerHeight - h - 8)) : Math.max(8, br.top - gap - h);
+    prefsEl.style.left = `${Math.round(left)}px`;
+    prefsEl.style.top = `${Math.round(top)}px`;
+    const originX = Math.max(12, Math.min(w - 12, Math.round(br.left + br.width / 2 - left)));
+    prefsEl.style.transformOrigin = `${originX}px ${below ? 'top' : 'bottom'}`;
+  }
+  function showPrefs() {
+    hideMenu();
+    fillPrefs();
+    prefsEl.setAttribute('role', 'dialog');
+    prefsEl.setAttribute('aria-labelledby', prefsTitle.id);
+    prefsEl.classList.remove('rt-prefs-open');
+    prefsEl.hidden = false;
+    settingsBtn.setAttribute('aria-expanded', 'true');
+    placePrefs();
+    requestAnimationFrame(() => { if (!disposed && !prefsEl.hidden) prefsEl.classList.add('rt-prefs-open'); });
+    const first = prefsEl.querySelector('input:not(:disabled), select:not(:disabled), button:not(:disabled)');
+    first?.focus({ preventScroll: true });
+  }
+  function hidePrefs(refocus = false) {
+    if (prefsEl.hidden) return;
+    prefsEl.classList.remove('rt-prefs-open');
+    prefsEl.hidden = true;
+    prefsEl.removeAttribute('role');
+    prefsEl.removeAttribute('aria-labelledby');
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    if (refocus && settingsBtn.isConnected) settingsBtn.focus({ preventScroll: true });
+  }
+  settingsBtn.addEventListener('click', () => {
+    if (prefsEl.hidden) showPrefs(); else hidePrefs(true);
+  }, opts);
+  prefsEl.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hidePrefs(true); return; }
+    if (e.key === 'Tab') {
+      const items = [...prefsEl.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)')].filter(el => !el.closest('[hidden]'));
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement);
+      if (e.shiftKey && (idx <= 0)) { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (!e.shiftKey && (idx < 0 || idx >= items.length - 1)) { e.preventDefault(); items[0].focus(); }
+    }
+  }, opts);
+  document.addEventListener('pointerdown', e => {
+    if (prefsEl.hidden || prefsEl.contains(e.target) || settingsBtn.contains(e.target)) return;
+    const wasInside = prefsEl.contains(document.activeElement);
+    const interactive = !!e.target?.closest?.('button, a, input, textarea, select, [tabindex], [contenteditable]');
+    hidePrefs(wasInside && !interactive);
+  }, { capture: true, signal: abort.signal });
+  document.addEventListener('keydown', e => {
+    if (!prefsEl.hidden && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); hidePrefs(true); }
+  }, { capture: true, signal: abort.signal });
+  window.addEventListener('resize', () => { if (!prefsEl.hidden) placePrefs(); }, opts);
+  window.addEventListener('storage', e => {
+    if (e.key !== prefsKey) return;
+    prefs = parsePrefs(e.newValue);
+    if (localize()) { labels(); hideMenu(); if (web) fillGone(); }
+    if (!prefsEl.hidden) fillPrefs();
+    render(); layout();
+  }, opts);
   // Shown under the pointer while a tab is dragged out of the bar to open it in its own window.
   const ghost = document.createElement('div'); ghost.id = 'ruoyu-chat-tabs-ghost'; ghost.hidden = true;
   if (style) document.head.append(style);
   // CodexHost Web mounts the bar into the conversation column (see webLayout); menus go in a body container.
   let slot = null, overlay = null;
-  if (web) { overlay = web.dom.mount(document.body); overlay?.container.append(menu, ghost); }
-  else { dom.mount(bar, document.body); dom.mount(menu, document.body); dom.mount(ghost, document.body); }
+  if (web) { overlay = web.dom.mount(document.body); overlay?.container.append(menu, ghost, prefsEl); }
+  else { dom.mount(bar, document.body); dom.mount(menu, document.body); dom.mount(ghost, document.body); dom.mount(prefsEl, document.body); }
   function newChat() {
     if (!web) {
       pending = null; active = ''; appActive = ''; render();
@@ -905,15 +1405,16 @@
   function labels() {
     bar.setAttribute('aria-label', str.bar);
     add.title = str.add; add.setAttribute('aria-label', str.add);
+    settingsBtn.title = str.settings; settingsBtn.setAttribute('aria-label', str.settings);
   }
   labels();
   // Follow a language change in the app's settings without a reload.
-  const langWatch = new MutationObserver(() => { if (localize()) { labels(); hideMenu(); render(); if (web) fillGone(); } });
+  const langWatch = new MutationObserver(() => { if (localize()) { labels(); if (!prefsEl.hidden) fillPrefs(); hideMenu(); render(); if (web) fillGone(); } });
   langWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   let spaced, background = '', observed = null;
   // Follows the main surface when the sidebar is dragged or toggled, without waiting for the next poll.
   const resized = new ResizeObserver(() => {
-    if (web) { alignSub(); if (goneId) placeGone(); } else layout();
+    if (web) { alignSub(); if (goneId) placeGone(); if (!prefsEl.hidden) placePrefs(); } else layout();
   });
   function layout() {
     if (disposed) return;
@@ -927,15 +1428,19 @@
     // If the app layout cannot be identified, fail closed instead of covering the composer.
     const hide = !rect || /(?:\/|^)settings(?:\/|$)/.test(location.href) || /(?:\/|^)settings(?:\/|$)/.test(pagePath()) || !tabs.length;
     if (bar.hidden !== hide) bar.hidden = hide;
-    if (hide) { unmark(spaced, 'space'); spaced = null; resized.disconnect(); return; }
+    if (hide) { hidePrefs(false); unmark(spaced, 'space'); spaced = null; resized.disconnect(); return; }
     if (spaced !== target) { unmark(spaced, 'space'); spaced = target; resized.disconnect(); resized.observe(target); }
     if (!spaced.hasAttribute(MARK + 'space')) dom.mark(spaced, 'space');
     const top = surface ? rect.top : Math.max(rect.top, titlebar?.getBoundingClientRect().bottom || 0);
     bar.style.left = `${Math.max(0, rect.left)}px`; bar.style.top = `${top}px`;
     bar.style.width = `${rect.width}px`;
+    if (!prefsEl.hidden) placePrefs();
     if (!main) return;
     const bg = getComputedStyle(main).backgroundColor;
-    if (bg !== background) { background = bg; bar.style.background = bg; bar.style.setProperty('--rt-bg', bg); menu.style.setProperty('--rt-bg', bg); }
+    if (bg !== background) {
+      background = bg; bar.style.background = bg; bar.style.setProperty('--rt-bg', bg);
+      menu.style.setProperty('--rt-bg', bg); prefsEl.style.setProperty('--rt-bg', bg);
+    }
   }
   // CodexHost Web: the bar is a row of the conversation column, right under its header, so the
   // conversation below simply gets shorter. Nothing is positioned over the app.
@@ -955,6 +1460,7 @@
     const at = webHost();
     const hide = !at || !tabs.length;
     if (bar.hidden !== hide) bar.hidden = hide;
+    if (hide) hidePrefs(false);
     if (!at) return;
     const { host, header } = at;
     if (!slot || !slot.container.isConnected || slot.container.parentElement !== host) {
@@ -967,6 +1473,7 @@
     if (header && slot.container.previousSibling !== header) host.insertBefore(slot.container, header.nextSibling);
     if (observed !== host) { observed = host; resized.disconnect(); resized.observe(host); }
     if (goneId) placeGone();
+    if (!prefsEl.hidden) placePrefs();
     alignSub();
   }
   function go(id) {
@@ -1106,10 +1613,15 @@
     if (disposed || goneId !== id) return;
     hideGone(); pending = { id, at: performance.now() }; openThread(id); render();
   }
+  // Same-row visual order (respecting Row 1 project grouping when enabled).
+  function currentRowOrder(id) {
+    if (visibleHeads.some(e => e.id === id)) return visibleHeads.map(e => e.id);
+    return rowOrder(entries, id);
+  }
   // Closing an opened tab closes the opened tabs that hang from it (a main tab: its whole group).
   // Closing an opened subthread demotes it back to a discovered bubble rather than hiding it forever.
   function close(id) {
-    if (tabs.some(t => t.id === id)) return closeIds(closing(tabs, lineage, id, 'close', rowOrder(entries, id)));
+    if (tabs.some(t => t.id === id)) return closeIds(closing(tabs, lineage, id, 'close', currentRowOrder(id)));
     if (id === goneId) {
       gone.delete(id); learnedInfo.delete(id); hideGone();
       active = appActive;
@@ -1117,7 +1629,7 @@
       syncView(); render(); layout();
     }
   }
-  function closeKind(id, kind) { closeIds(closing(tabs, lineage, id, kind, rowOrder(entries, id)), kind === 'all' ? '' : id); }
+  function closeKind(id, kind) { closeIds(closing(tabs, lineage, id, kind, currentRowOrder(id)), kind === 'all' ? '' : id); }
   // Close several opened tabs at once; if the selected one goes, `prefer` (else an opened neighbour) becomes the selection.
   function closeIds(ids, prefer = '') {
     if (!ids.size) return;
@@ -1160,8 +1672,25 @@
     if (dot.hidden === !!status) dot.hidden = !status;
     if ((dot.dataset.state || '') !== status) { if (status) dot.dataset.state = status; else delete dot.dataset.state; }
   }
-  function reconcile(box, items) {
-    let ref = box.firstElementChild;
+  const projNodes = new Map();
+  function projNode(pKey) {
+    let p = projNodes.get(pKey); if (p) return p;
+    const wrap = document.createElement('div'); wrap.className = 'rt-proj-group'; wrap.dataset.project = pKey;
+    const head = document.createElement('button'); head.className = 'rt-proj-head'; head.type = 'button'; head.dataset.project = pKey;
+    head.insertAdjacentHTML('beforeend', icon.chevron);
+    const name = document.createElement('span'); name.className = 'rt-proj-name';
+    const meta = document.createElement('span'); meta.className = 'rt-proj-meta'; meta.hidden = true;
+    const dot = document.createElement('span'); dot.className = 'rt-dot'; dot.hidden = true;
+    const count = document.createElement('span'); count.className = 'rt-proj-count';
+    meta.append(dot, count);
+    head.append(name, meta);
+    wrap.append(head);
+    p = { wrap, head, name, meta, dot, count, stateKey: '' };
+    projNodes.set(pKey, p);
+    return p;
+  }
+  function reconcile(box, items, startAfter = null) {
+    let ref = startAfter ? startAfter.nextElementSibling : box.firstElementChild;
     for (const e of items) {
       const item = nodes.get(e.id).item;
       if (item === ref) ref = ref.nextElementSibling; else box.insertBefore(item, ref);
@@ -1169,23 +1698,44 @@
   }
   function render() {
     entries = shown(viewTabs, lineage, active, r => expanded[r] === true);
-    const ids = new Set(entries.map(e => e.id));
-    for (const [id, n] of nodes) if (!ids.has(id)) { n.item.remove(); nodes.delete(id); }
-    // Row 1 holds main tabs; Row 2 expands downward with the open group's subthread tabs.
-    const heads = entries.filter(e => e.head), subs = entries.filter(e => !e.head);
+    const heads = entries.filter(e => e.head);
+    let subs = entries.filter(e => !e.head);
+    // If navigation switched to a thread inside a collapsed project, expand that project once.
+    const activeRoot = active ? rootOf(active, lineage) : '';
+    if (activeRoot && activeRoot !== lastActiveRoot) {
+      lastActiveRoot = activeRoot;
+      if (prefs.groupByProject) {
+        const ap = projectOf(activeRoot);
+        if (ap && collapsedProjects[ap.key]) { delete collapsedProjects[ap.key]; saveCollapsedProjects(); }
+      }
+    } else if (!activeRoot) {
+      lastActiveRoot = '';
+    }
+    if (prefs.groupByProject) {
+      const grouped = groupHeadsByProject(heads, viewTabs, projectOf, k => collapsedProjects[k] === true, active, lineage);
+      projectBlocks = grouped.blocks;
+      visibleHeads = grouped.visibleHeads;
+      // Hide Row 2 while its parent tab sits inside a collapsed project group.
+      if (subs.length && !visibleHeads.some(e => e.root === subs[0].root)) subs = [];
+    } else {
+      projectBlocks = null;
+      visibleHeads = heads;
+    }
+    const visibleIds = new Set([...visibleHeads.map(e => e.id), ...subs.map(e => e.id)]);
+    for (const [id, n] of nodes) if (!visibleIds.has(id)) { n.item.remove(); nodes.delete(id); }
     const nextSubRoot = subs[0]?.root || '';
     subRoot = nextSubRoot;
     const wasSubHidden = subBar.hidden;
     const titleOf = id => { const t = tabById(id); return t ? t.title || str.untitled : ''; };
-    const headIndex = new Map(heads.map((e, i) => [e.id, i]));
+    const headIndex = new Map(visibleHeads.map((e, i) => [e.id, i]));
     const focused = document.activeElement;
     const headFocused = list.contains(focused) ? focused.dataset?.id : '';
     const subFocused = subList.contains(focused) ? focused.dataset?.id : '';
-    const headFocusId = (headFocused && heads.some(e => e.id === headFocused)) ? headFocused
-      : heads.find(e => e.id === active)?.id || heads.find(e => e.root === subRoot)?.id || heads[0]?.id || '';
+    const headFocusId = (headFocused && visibleHeads.some(e => e.id === headFocused)) ? headFocused
+      : visibleHeads.find(e => e.id === active)?.id || visibleHeads.find(e => e.root === subRoot)?.id || visibleHeads[0]?.id || '';
     const subFocusId = (subFocused && subs.some(e => e.id === subFocused)) ? subFocused
       : subs.find(e => e.id === active)?.id || subs[0]?.id || '';
-    for (const e of entries) {
+    for (const e of [...visibleHeads, ...subs]) {
       const tab = e.tab, n = node(tab.id), title = tab.draft ? str.add : tab.title || str.untitled, on = tab.id === active;
       const isGroupOpen = e.head && e.root === subRoot, ancestorOn = isGroupOpen && !on, isDisc = !!tab.discovered;
       if (n.title !== title || n.lang !== lang) {
@@ -1198,7 +1748,7 @@
         n.x.setAttribute('aria-label', (e.kids ? str.closeGroup + ': ' : str.closeLabel) + title);
       }
       if (n.x.hidden !== isDisc) n.x.hidden = isDisc;
-      const kind = isGroup(tab.id) ? GROUP : tab.agent || '';
+      const kind = isGroup(tab.id) ? GROUP : prefs.showAgentIcons ? (tab.agent || '') : '';
       if (n.kind !== kind) {
         n.open.querySelector('.rt-agent')?.remove();
         const logo = kind === GROUP ? groupIcon() : agentIcon(kind); if (logo) n.open.prepend(logo);
@@ -1235,11 +1785,44 @@
       }
       const of = e.head ? '' : fmt(str.subOf, { t: titleOf(e.parent) || titleOf(e.root) });
       if ((n.open.getAttribute('aria-description') || '') !== of) { if (of) n.open.setAttribute('aria-description', of); else n.open.removeAttribute('aria-description'); }
-      const keyHint = e.head ? shortcut(headIndex.get(e.id), heads.length) : '';
+      const keyHint = prefs.shortcuts && e.head ? shortcut(headIndex.get(e.id), visibleHeads.length) : '';
       const tip = [title, of, n.agentName, keyHint].filter(Boolean).join(' · ');
       if (n.item.title !== tip) n.item.title = tip;
     }
-    reconcile(list, heads);
+    if (projectBlocks) {
+      const liveProj = new Set(projectBlocks.filter(b => b.kind === 'project').map(b => b.key));
+      for (const [k, p] of projNodes) if (!liveProj.has(k)) { p.wrap.remove(); projNodes.delete(k); }
+      let ref = list.firstElementChild;
+      for (const blk of projectBlocks) {
+        let el;
+        if (blk.kind === 'tab') {
+          el = nodes.get(blk.entry.id).item;
+        } else {
+          const p = projNode(blk.key);
+          const stateKey = [blk.name, blk.collapsed, blk.count, blk.summary, blk.active, lang].join('|');
+          if (p.stateKey !== stateKey) {
+            p.stateKey = stateKey;
+            p.name.textContent = blk.name;
+            p.meta.hidden = !blk.collapsed;
+            p.count.textContent = String(blk.count);
+            setDot(p.dot, blk.collapsed ? blk.summary : '');
+            const lbl = fmt(blk.collapsed ? str.projExpand : str.projCollapse, { t: blk.name, n: blk.count });
+            p.head.setAttribute('aria-expanded', String(!blk.collapsed));
+            p.head.setAttribute('aria-label', lbl);
+            p.head.title = lbl;
+            flag(p.wrap, 'rt-proj-collapsed', blk.collapsed);
+            flag(p.wrap, 'rt-proj-active', blk.collapsed && blk.active);
+          }
+          if (!blk.collapsed) reconcile(p.wrap, blk.items, p.head);
+          el = p.wrap;
+        }
+        if (el === ref) ref = ref.nextElementSibling; else list.insertBefore(el, ref);
+      }
+    } else {
+      for (const p of projNodes.values()) p.wrap.remove();
+      projNodes.clear();
+      reconcile(list, visibleHeads);
+    }
     reconcile(subList, subs);
     const focusInSub = !subs.length && subBar.contains(document.activeElement);
     subBar.hidden = !subs.length;
@@ -1261,7 +1844,9 @@
     // Scroll only when the selection changes, so a manually scrolled bar stays where the user left it.
     if (active !== scrolledTo) {
       scrolledTo = active;
-      reveal(nodes.get(active)?.item);
+      const ap = prefs.groupByProject && activeRoot ? projectOf(activeRoot) : null;
+      const targetEl = nodes.get(active)?.item || (ap ? projNodes.get(ap.key)?.wrap : null);
+      reveal(targetEl);
       if (subRoot && active !== subRoot) reveal(nodes.get(subRoot)?.item);
     }
     alignSub();
@@ -1280,7 +1865,8 @@
   }
   function reveal(item) {
     const box = item?.closest('.rt-list'); if (!box) return;
-    const left = item.offsetLeft, right = left + item.offsetWidth;
+    const br = box.getBoundingClientRect(), ir = item.getBoundingClientRect();
+    const left = box.scrollLeft + (ir.left - br.left), right = left + ir.width;
     if (left < box.scrollLeft) box.scrollLeft = left - 4;
     else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth + 4;
   }
@@ -1342,14 +1928,30 @@
         row = [...byId.values()].find(r => r.getAttribute(attr + 'title') === t.title && !tabs.some(x => x.id === rowId(r)));
         if (row) t.id = rowId(row);
       }
-      if (row) { t.title = row.getAttribute(attr+'title') || t.title; t.agent = agentOf(row) || t.agent; }
+      if (row) {
+        t.title = row.getAttribute(attr+'title') || t.title; t.agent = agentOf(row) || t.agent;
+        const proj = projectFromDeskRow(row);
+        if (proj) { recordProject(t.id, proj); t.project = proj; }
+      }
       t.status = deskStatus(row);
     }
     if (id && !blocked(id) && ID.test(id) && !tabs.some(t => t.id === id)) {
       const row = activeRow || byId.get(id);
       const agent = isGroup(id) ? '' : agentOf(row);
       const title = isGroup(id) ? groups.get(id)?.title || '' : row?.getAttribute(attr+'title') || '';
-      tabs.push(agent ? { id, title, agent } : { id, title });
+      const proj = isGroup(id) ? null : (row ? projectFromDeskRow(row) : projectFromPage(id));
+      if (proj) recordProject(id, proj);
+      const nextTab = agent ? { id, title, agent } : { id, title };
+      if (proj) nextTab.project = proj;
+      tabs.push(nextTab);
+    }
+    if (id && !isGroup(id) && !byId.has(id)) {
+      const proj = projectFromPage(id);
+      if (proj) {
+        recordProject(id, proj);
+        const cur = tabs.find(t => t.id === id);
+        if (cur) cur.project = proj;
+      }
     }
     // The Codex desktop app's sidebar reports no parents: tabs only group by what they remember.
     lineage = lineageFrom(new Map(), null, tabs, learned);
@@ -1389,11 +1991,13 @@
       }
       const id = key.replace(ROW_KEY, '');
       const status = r.querySelector('[data-session-status]')?.getAttribute('data-session-status') || '';
+      const project = projectFromWebRow(r, key);
       const info = { title: r.querySelector('[data-session-title]')?.textContent.trim() || '',
         agent: r.querySelector('[data-harness-id]')?.getAttribute('data-harness-id') || '',
         // The row's state: ongoing (a spinner), warning (orange: approval, an answer or a plan
         // review), done (green: finished) or no attribute (idle, the row shows its time).
         status: WEB_STATUS[status] || '',
+        project,
         // Its place in the thread tree: parent, top level of a project, expanded or collapsed.
         ...rowFacts(key, r.getAttribute('data-thread-parent'), r.getAttribute('data-thread-depth'), r.getAttribute('aria-expanded')) };
       // The same thread can be listed twice (its project and Recent): fill in what the first row lacked.
@@ -1401,6 +2005,7 @@
       if (!seen) rows.set(id, info);
       else {
         for (const k of ['title', 'agent', 'parent']) if (!seen[k]) seen[k] = info[k];
+        if (!seen.project && info.project) seen.project = info.project;
         seen.status = urgent(seen.status, info.status);
         seen.top = (seen.top || info.top) && !seen.parent; seen.open ??= info.open;
       }
@@ -1438,6 +2043,7 @@
     for (const [rid, info] of rows) {
       goneIds.delete(rid);
       if (gone.delete(rid) && rid === goneId) { hideGone(); id = active = appActive; }
+      if (info.project) recordProject(rid, info.project);
       if (info.parent) learnedInfo.set(rid, { title: info.title, agent: info.agent });
       else if (info.top) learnedInfo.delete(rid);
     }
@@ -1456,10 +2062,14 @@
       const info = tabInfo(t.id, rows, groups, session); if (!info) continue;
       t.title = info.title || t.title; if (info.agent && AGENT.test(info.agent)) t.agent = info.agent;
       t.status = info.status;
+      const proj = rows.get(t.id)?.project || projectFromWebApi(t.id, session);
+      if (proj) { recordProject(t.id, proj); t.project = proj; }
     }
     const make = r => {
       const info = tabInfo(r, rows, groups, session), t = { id: r, title: info?.title || '', status: info?.status || '' };
       if (info?.agent && AGENT.test(info.agent)) t.agent = info.agent;
+      const proj = rows.get(r)?.project || projectFromWebApi(r, session);
+      if (proj) { recordProject(r, proj); t.project = proj; }
       return t;
     };
     // A subthread opened from the sidebar (or a link) joins its main thread's group, which gets a
@@ -1562,6 +2172,8 @@
   }, { capture: true, signal: abort.signal });
   window.addEventListener('popstate',schedule,opts);
   bar.addEventListener('click', e => {
+    const pHead = e.target.closest('.rt-proj-head');
+    if (pHead) { e.stopPropagation(); toggleProject(pHead.dataset.project); return; }
     const item = e.target.closest('.rt-item'); if (!item) return;
     if (e.target.closest('.rt-close')) { e.stopPropagation(); close(item.dataset.id); }
     else if (e.target.closest('.rt-kids')) { e.stopPropagation(); toggleGroup(item.dataset.id); }
@@ -1576,7 +2188,7 @@
   bar.addEventListener('pointerdown', e => {
     if (drag) endDrag(true);  // the release of the previous press never arrived
     // Ctrl-click is a right-click on macOS: leave it to the contextmenu handler.
-    if (e.button !== 0 || e.ctrlKey || e.target.closest('.rt-close, .rt-kids')) return;
+    if (e.button !== 0 || e.ctrlKey || e.target.closest('.rt-close, .rt-kids, .rt-proj-head')) return;
     const item = e.target.closest('.rt-item'), rowList = item?.closest('.rt-list'); if (!item || !rowList) return;
     // Select on press, as browsers do; dragging still works from here.
     go(item.dataset.id);
@@ -1589,9 +2201,10 @@
     if (!(e.buttons & 1)) return endDrag(true);
     drag.x = e.clientX; drag.y = e.clientY; drag.sx = e.screenX; drag.sy = e.screenY;
     // Only where tabs can be dragged out does a vertical move start a drag.
-    const moved = popper ? Math.hypot(drag.x - drag.startX, drag.y - drag.startY) : Math.abs(drag.x - drag.startX);
+    const canDetach = !!popper && prefs.dragToPopout;
+    const moved = canDetach ? Math.hypot(drag.x - drag.startX, drag.y - drag.startY) : Math.abs(drag.x - drag.startX);
     if (!drag.moved) { if (moved < 5) return; startDrag(); if (!drag.moved) return; }
-    if (popper) detachCheck();
+    if (canDetach) detachCheck();
     dragUpdate();
   }, opts);
   bar.addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pointerId) endDrag(true); }, opts);
@@ -1627,13 +2240,14 @@
   // right-click, the tab after Shift+F10), else the tab the menu was for, else the selected tab.
   let menuFrom = null;
   function tabMenu(id, x, y) {
+    hidePrefs(false);
     const tab = tabById(id); if (!tab) return;
     const from = menu.hidden ? document.activeElement : menuFrom?.el;
     menuFrom = { id, el: from };
     const draft = !!tab.draft, hasRow = !draft && !!rowOf(id);
     // Close takes the tabs that hang from this one too; "others" keeps this tab's own group; "to the
     // right" goes by the tabs shown in the same row. Targets are worked out again when an item runs.
-    const order = rowOrder(entries, id), entry = entries.find(e => e.id === id), kids = entry?.head ? entry.kids : 0;
+    const order = currentRowOrder(id), entry = entries.find(e => e.id === id), kids = entry?.head ? entry.kids : 0;
     const opened = !tab.discovered;
     const actions = [
       [kids ? str.closeGroup : str.close, () => close(id), opened || id === goneId],
@@ -1769,17 +2383,38 @@
     e.preventDefault(); e.stopPropagation();
     if (!drag?.moved) tabMenu(item.dataset.id, e.clientX, e.clientY);
   }, opts);
-  // A drag moves a unit within its own row: a main tab moves its group in Row 1; a subthread tab
-  // moves with its shown descendants among siblings in Row 2 (see dragPlan).
+  // A drag moves a unit within its own row: a main tab moves its group in Row 1 (scoped to its
+  // project group or contiguous ungrouped run when grouped by project); a subthread tab moves with
+  // its shown descendants among siblings in Row 2 (see dragPlan).
+  function rowDragPlan(d) {
+    if (d.list === list && prefs.groupByProject && projectBlocks) {
+      for (let i = 0; i < projectBlocks.length; i++) {
+        const blk = projectBlocks[i];
+        if (blk.kind === 'project') {
+          const at = blk.items.findIndex(x => x.id === d.id);
+          if (at >= 0) return { kind: 'subset', units: blk.items.map(x => [x.id]), from: at, lo: 0, hi: blk.items.length - 1 };
+        } else if (blk.entry.id === d.id) {
+          let lo = i, hi = i;
+          while (lo > 0 && projectBlocks[lo - 1].kind === 'tab') lo--;
+          while (hi < projectBlocks.length - 1 && projectBlocks[hi + 1].kind === 'tab') hi++;
+          const run = projectBlocks.slice(lo, hi + 1).map(b => b.entry);
+          return { kind: 'subset', units: run.map(x => [x.id]), from: i - lo, lo: 0, hi: run.length - 1 };
+        }
+      }
+      return null;
+    }
+    return dragPlan(entries, d.id, lineage);
+  }
   function startDrag() {
-    const d = drag, plan = dragPlan(entries, d.id, lineage);
+    const d = drag, plan = rowDragPlan(d);
     if (!plan) return;
-    d.moved = true; d.plan = plan; d.items = [...d.list.children];
+    d.moved = true; d.plan = plan;
     d.units = plan.units.map(ids => {
       const els = ids.map(i => nodes.get(i)?.item).filter(Boolean);
       const left = Math.min(...els.map(el => el.offsetLeft)), right = Math.max(...els.map(el => el.offsetLeft + el.offsetWidth));
       return { els, left, width: right - left };
     });
+    d.items = d.units.flatMap(u => u.els);
     d.from = d.to = plan.from;
     const u = d.units[d.from];
     d.els = u.els; d.width = u.width;
@@ -1809,7 +2444,7 @@
       d.out = out;
       bar.classList.toggle('rt-detaching', out);
       if (out) {
-        const tab = tabById(d.id), logo = agentIcon(tab?.agent);
+        const tab = tabById(d.id), logo = prefs.showAgentIcons ? agentIcon(tab?.agent) : null;
         ghost.replaceChildren(...(logo ? [logo] : []), Object.assign(document.createElement('span'), { textContent: tab?.title || str.untitled }));
       }
       ghost.hidden = !out;
@@ -1900,19 +2535,20 @@
   // recorded, and any modal or open menu. The tab menu is ours and does not count.
   const MODAL = '[role="dialog"][aria-modal="true"], [role="menu"], [data-menu-popup], [data-shortcut-modal]';
   function appModalOpen() {
+    if (!prefsEl.hidden) return true;
     for (const el of document.querySelectorAll(MODAL)) {
-      if (el === menu || menu.contains(el) || bar.contains(el)) continue;
+      if (el === menu || menu.contains(el) || el === prefsEl || prefsEl.contains(el) || bar.contains(el)) continue;
       if (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length) return true;
     }
     return false;
   }
   function tabKey(e) {
-    if (bar.hidden || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || !e.metaKey || e.shiftKey) return;
+    if (!prefs.shortcuts || bar.hidden || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || !e.metaKey || e.shiftKey) return;
     // e.code, not e.key: keyboard layouts that put symbols on the digit row still switch tabs.
     const digit = /^Digit([1-9])$/.exec(e.code)?.[1] || (/^[1-9]$/.test(e.key) ? e.key : ''); if (!digit) return;
     if (appModalOpen()) return;
-    // Positions count the main tabs in Row 1 so expanding subthreads never shifts ⌘1–⌘9.
-    const id = shortcutTarget(entries, digit);
+    // Positions count the visible main tabs in Row 1 in on-screen order.
+    const id = shortcutTarget(visibleHeads, digit);
     if (id) { e.preventDefault(); if (!web) e.stopImmediatePropagation(); go(id); }
   }
   // CodexHost (Web UI and its desktop app) has a configurable shortcut registry and a native menu
@@ -1956,7 +2592,7 @@
     observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); resized.disconnect(); abort.abort();
     for (const stop of unsubscribe) try { stop(); } catch {}
     unmark(document.documentElement, 'dragging'); unmark(spaced, 'space');
-    hideGone(); bar.remove(); menu.remove(); ghost.remove(); style?.remove(); slot?.dispose(); overlay?.dispose();
+    hideGone(); hidePrefs(false); bar.remove(); menu.remove(); ghost.remove(); prefsEl.remove(); style?.remove(); slot?.dispose(); overlay?.dispose();
     (ext || web)?.signal.removeEventListener('abort', dispose);
     if (window.__ruoyuTabs === instance) delete window.__ruoyuTabs;
   }
