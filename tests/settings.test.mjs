@@ -324,9 +324,10 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
     removeEventListener: winEm.removeEventListener,
     _entries: winEm._entries,
   };
+  let storageDown = false;
   Object.defineProperty(win, 'localStorage', {
     get() {
-      if (throwStorage) { const e = new Error('Access denied'); e.name = 'SecurityError'; throw e; }
+      if (throwStorage || storageDown) { const e = new Error('Access denied'); e.name = 'SecurityError'; throw e; }
       return {
         getItem: k => store.get(k) ?? null,
         setItem: (k, v) => {
@@ -408,7 +409,7 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
   const sandbox = {
     window: win, document: doc, navigator: { language: 'en', userAgent: 'Mozilla/5.0 (Macintosh)' },
     location: { href: host === 'web' ? 'http://127.0.0.1/' : 'app://-/index.html', origin: 'http://127.0.0.1' },
-    URL, AbortController, MutationObserver: Obs, ResizeObserver: Obs,
+    URL, AbortController, MutationObserver: Obs, ResizeObserver: Obs, atob, TextDecoder,
     get localStorage() { return win.localStorage; },
     sessionStorage: { getItem: () => null, setItem: () => {} },
     getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr' }),
@@ -424,6 +425,7 @@ function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = 
     start, makeEl, doc, win, body, store, navCalls, popoutCalls, observers,
     get activeListeners() { return activeListeners; },
     failSetItem(times = 1) { failNextSet = times; },
+    setStorageDown(on) { storageDown = !!on; },
     advanceTime(ms) { nowMs += ms; },
     triggerMutation(target) {
       const t = target || doc.querySelector('[data-cx-region="sidebar"]') || body;
@@ -478,22 +480,48 @@ test('pickLang follows app language on auto and overrides when a valid language 
   assert.equal(m.pickLang('fr-FR', 'invalid'), 'fr');
 });
 
-test('restoreCollapsedProjects keeps valid boolean entries and ignores bad data', () => {
+function remoteWsId(hostId, projectId) {
+  const b64 = Buffer.from(JSON.stringify([hostId, projectId]), 'utf8')
+    .toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `remote-workspace:${b64}`;
+}
+
+test('restoreCollapsedProjects keeps valid boolean entries (including >300 char full IDs) and ignores bad data', () => {
+  const longId = remoteWsId('remote-peer:host-1', 'p'.repeat(425));
   eq(m.restoreCollapsedProjects(null), {});
   eq(m.restoreCollapsedProjects('not json'), {});
   eq(m.restoreCollapsedProjects('["a"]'), {});
   eq(m.restoreCollapsedProjects(JSON.stringify({
-    'ws-1': true, 'ws-2': false, '': true, bad: 'yes', ['x'.repeat(301)]: true,
-  })), { 'ws-1': true, 'ws-2': false });
+    'ws-1': true, 'ws-2': false, [longId]: true, '': true, bad: 'yes',
+  })), { 'ws-1': true, 'ws-2': false, [longId]: true });
 });
 
-test('projectFromWebSession treats workspaceId: null as explicit ungrouped even with cwd, and keeps workspaceId as unified key', () => {
-  const names = new Map([['ws-1', 'My Workspace']]);
+test('isRemoteFallbackWorkspaceId identifies remote [hostId, null] fallback containers and ignores real projects', () => {
+  assert.equal(m.isRemoteFallbackWorkspaceId(remoteWsId('remote-peer:abc', null)), true);
+  assert.equal(m.isRemoteFallbackWorkspaceId(remoteWsId('remote-ssh:中文主机', null)), true);
+  assert.equal(m.isRemoteFallbackWorkspaceId(remoteWsId('remote-peer:abc', 'proj-1')), false);
+  assert.equal(m.isRemoteFallbackWorkspaceId(remoteWsId('remote-peer:abc', 'p'.repeat(425))), false);
+  assert.equal(m.isRemoteFallbackWorkspaceId(remoteWsId('remote-peer:abc', '')), false);
+  assert.equal(m.isRemoteFallbackWorkspaceId('ws-1'), false);
+  assert.equal(m.isRemoteFallbackWorkspaceId('remote-workspace:not-valid!!!'), false);
+  assert.equal(m.isRemoteFallbackWorkspaceId('remote-workspace:e30'), false);
+  assert.equal(m.isRemoteFallbackWorkspaceId(null), false);
+});
+
+test('projectFromWebSession preserves full long IDs, treats workspaceId: null and remote fallback IDs as explicit ungrouped', () => {
+  const longId = remoteWsId('remote-peer:host-1', 'x'.repeat(400) + '-A');
+  const fallbackId = remoteWsId('remote-peer:host-1', null);
+  const names = new Map([['ws-1', 'My Workspace'], [longId, 'Long Remote']]);
   // Explicit null workspaceId with cwd -> null (explicitly ungrouped, never falls back to cwd!).
   assert.equal(m.projectFromWebSession({ id: 't1', workspaceId: null, cwd: '/Users/a/repo', isBlank: false }, names), null);
+  // Remote unmatched fallback workspaceId -> null even with cwd!
+  assert.equal(m.projectFromWebSession({ id: 't1r', workspaceId: fallbackId, cwd: '/remote/work', isBlank: false }, names), null);
   // Known workspaceId uses sidebar label and workspaceId as unified key.
   eq(m.projectFromWebSession({ id: 't2', workspaceId: 'ws-1', cwd: '/Users/a/other', isBlank: false }, names),
     { key: 'ws-1', name: 'My Workspace' });
+  // Long (>300 char) workspaceId is NOT truncated.
+  eq(m.projectFromWebSession({ id: 't2l', workspaceId: longId, cwd: null, isBlank: false }, names),
+    { key: longId, name: 'Long Remote' });
   // Unrendered workspaceId falls back to cwd basename ONLY for display name, still keyed by workspaceId!
   eq(m.projectFromWebSession({ id: 't3', workspaceId: 'ws-2', cwd: '/Users/a/fallback-repo/', isBlank: false }, names),
     { key: 'ws-2', name: 'fallback-repo' });
@@ -917,6 +945,63 @@ test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-w
   }
 });
 
+test('Blocking 3 (Web): >300-char remote workspace IDs never collide, and remote fallback [hostId, null] stays ungrouped in DOM and API', () => {
+  const sharedPrefix = 'project/' + 'a'.repeat(350) + '/';
+  const longA = remoteWsId('remote-peer:devbox', sharedPrefix + 'alpha');
+  const longB = remoteWsId('remote-peer:devbox', sharedPrefix + 'beta');
+  const longC = remoteWsId('remote-peer:devbox', sharedPrefix + 'gamma');
+  const fallbackWs = remoteWsId('remote-peer:devbox', null);
+  assert.ok(longA.length > 425 && longB.length > 425 && longA.slice(0, 300) === longB.slice(0, 300));
+  const initialTabs = JSON.stringify([
+    { id: 'ra', title: 'Remote A' },
+    { id: 'rb', title: 'Remote B' },
+    { id: 'rf1', title: 'Remote Unmatched 1' },
+    { id: 'rf2', title: 'Remote Unmatched 2' },
+  ]);
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': initialTabs,
+      'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    },
+  });
+  addWebWorkspace(env, longA, 'Remote Alpha', [{ id: 'ra', title: 'Remote A' }]);
+  addWebWorkspace(env, longB, 'Remote Beta', [{ id: 'rb', title: 'Remote B' }]);
+  // Remote fallback ("unmatched") container holds two session: rows — MUST NOT group them together!
+  addWebWorkspace(env, fallbackWs, 'Devbox', [
+    { id: 'rf1', title: 'Remote Unmatched 1' },
+    { id: 'rf2', title: 'Remote Unmatched 2' },
+  ]);
+  env.setWebSession({ id: 'ra', title: 'Remote A', workspaceId: longA, cwd: '/srv/alpha', isBlank: false, isRemote: true, running: false });
+  const dispose = env.start();
+  try {
+    const list = env.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    // longA and longB are TWO distinct groups; rf1 and rf2 stay ungrouped (flat)!
+    assert.equal(list.children.length, 4);
+    assert.equal(list.children[0].dataset.project, longA);
+    assert.equal(list.children[1].dataset.project, longB);
+    assert.equal(list.children[2].dataset.id, 'rf1');
+    assert.equal(list.children[3].dataset.id, 'rf2');
+    // Collapsing longA stores full untruncated ID and does NOT collapse longB!
+    list.children[0].querySelector('.rt-proj-head').click();
+    assert.ok(list.children[0].classList.contains('rt-proj-collapsed'));
+    assert.ok(!list.children[1].classList.contains('rt-proj-collapsed'));
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:projects'))[longA], true);
+    // API switches ra from longA to longC (shares 300-char prefix, no label yet) -> MUST leave longA and render flat!
+    env.setWebSession({ id: 'ra', title: 'Remote A', workspaceId: longC, cwd: null, isBlank: false, isRemote: true, running: false });
+    env.triggerWebChange();
+    env.triggerMutation();
+    assert.equal(list.children[0].dataset.id, 'ra');
+    // API switches rb from longB to remote fallback workspace -> MUST ungroup rb immediately even with cwd!
+    env.setWebSession({ id: 'rb', title: 'Remote B', workspaceId: fallbackWs, cwd: '/srv/beta', isBlank: false, isRemote: true, running: false });
+    env.triggerWebChange();
+    env.triggerMutation();
+    assert.equal(list.children[1].dataset.id, 'rb');
+  } finally {
+    dispose();
+  }
+});
+
 test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible close-next, disabled/focusout dismiss, writeStore retry, and cross-window storage sync', () => {
   // 1. Storage SecurityError degrades gracefully to defaults without throwing.
   const secEnv = createStrictEnv({ host: 'injector', throwStorage: true });
@@ -1030,10 +1115,30 @@ test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible cl
     langSel.value = 'zh-CN'; langSel.dispatchEvent({ type: 'change', bubbles: true });
     assert.equal(langSel.value, 'auto', 'select reverted to stored value on write failure');
     assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).language, 'auto');
-    // Once storage succeeds again, toggling shortcuts off persists cleanly.
+    // Once storage succeeds again, set shortcuts=false and language='zh-CN' (UI becomes Chinese).
     scIn.checked = false; scIn.dispatchEvent({ type: 'change', bubbles: true });
+    langSel.value = 'zh-CN'; langSel.dispatchEvent({ type: 'change', bubbles: true });
     assert.equal(scIn.checked, false);
-    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).shortcuts, false);
+    assert.equal(langSel.value, 'zh-CN');
+    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, '标签栏设置');
+    // Simultaneous storage READ + WRITE failure: toggling dragToPopout MUST revert only dragToPopout
+    // from the pre-edit in-memory snapshot, NEVER resetting shortcuts or language!
+    const popIn = prefsEl.querySelector('#rt-pref-dragToPopout');
+    assert.equal(popIn.checked, true);
+    env.setStorageDown(true);
+    popIn.checked = false; popIn.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(popIn.checked, true, 'failed switch reverted to pre-edit snapshot');
+    assert.equal(scIn.checked, false, 'unrelated shortcuts setting preserved despite read+write failure');
+    assert.equal(langSel.value, 'zh-CN', 'unrelated language setting preserved despite read+write failure');
+    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, '标签栏设置');
+    // Changing language during simultaneous read+write failure also restores pre-edit snapshot cleanly.
+    langSel.value = 'en'; langSel.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(langSel.value, 'zh-CN', 'failed language change reverted to snapshot');
+    assert.equal(scIn.checked, false);
+    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, '标签栏设置');
+    env.setStorageDown(false);
+    // Reset language back to auto before cross-window storage test below.
+    langSel.value = 'auto'; langSel.dispatchEvent({ type: 'change', bubbles: true });
 
     // Should-fix 6: cross-window storage event updates savedPrefs cache so toggling back writes through!
     const offByOtherWin = JSON.stringify({ groupByProject: false, showAgentIcons: true, shortcuts: false, dragToPopout: true, language: 'auto' });

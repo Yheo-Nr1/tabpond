@@ -627,7 +627,7 @@
       const data = JSON.parse(raw || '{}');
       if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
       for (const [k, v] of Object.entries(data)) {
-        if (typeof k === 'string' && k.length > 0 && k.length <= 300 && typeof v === 'boolean') out[k] = v;
+        if (typeof k === 'string' && k.length > 0 && typeof v === 'boolean') out[k] = v;
       }
     } catch {}
     return out;
@@ -638,15 +638,39 @@
     if (!cleaned || !/[\\/]/.test(cleaned)) return '';
     return (cleaned.split(/[\\/]/).filter(Boolean).pop() || '').replace(/\s+/g, ' ').slice(0, 120);
   }
+  // CodexHost remote fallback ("unmatched") workspace IDs are encoded as
+  // `remote-workspace:<base64url(JSON.stringify([hostId, null]))>` (remote-workspaces.ts / remote-peers-pure.ts).
+  const B64U = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  function isRemoteFallbackWorkspaceId(wid) {
+    if (typeof wid !== 'string' || !wid.startsWith('remote-workspace:')) return false;
+    const b64 = wid.slice('remote-workspace:'.length);
+    if (!b64 || b64.length % 4 === 1) return false;
+    try {
+      let acc = 0, bits = 0, pct = '';
+      for (let i = 0; i < b64.length; i++) {
+        const v = B64U.indexOf(b64[i]);
+        if (v < 0) return false;
+        acc = (acc << 6) | v; bits += 6;
+        if (bits >= 8) { bits -= 8; pct += '%' + ((acc >> bits) & 255).toString(16).padStart(2, '0'); }
+      }
+      if (bits && (acc & ((1 << bits) - 1))) return false;
+      const parsed = JSON.parse(decodeURIComponent(pct));
+      return Array.isArray(parsed) && parsed.length === 2 && typeof parsed[0] === 'string' && parsed[1] === null;
+    } catch {
+      return false;
+    }
+  }
   // Resolve a CodexHost Web active session's workspace membership:
-  // returns { key, name } when workspaceId is a non-empty string (name may be '' if not yet known,
-  // so an ID change immediately evicts stale membership while rendering flat until labeled),
-  // null when workspaceId === null (explicitly no project), or undefined when unknown/blank.
+  // returns { key, name } when workspaceId is a non-empty real workspace ID (full ID preserved;
+  // name may be '' if not yet known so an ID change immediately evicts stale membership while
+  // rendering flat until labeled), null when workspaceId === null or a remote fallback container
+  // (explicitly no project), or undefined when unknown/blank.
   function projectFromWebSession(session, workspaceNames) {
     if (!session || session.isBlank || !isThread(session.id)) return undefined;
     if (session.workspaceId === null) return null;
     if (typeof session.workspaceId !== 'string' || !session.workspaceId.trim()) return undefined;
-    const wid = session.workspaceId.trim().slice(0, 300);
+    const wid = session.workspaceId.trim();
+    if (isRemoteFallbackWorkspaceId(wid)) return null;
     const name = (workspaceNames?.get(wid) || basenameOfPath(session.cwd) || '').trim().slice(0, 120);
     return { key: wid, name };
   }
@@ -741,7 +765,7 @@
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
     dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent,
-    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, basenameOfPath, projectFromWebSession, visibleOrder, groupHeadsByProject };
+    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
   const OLD_UNTITLED = new Set(['未命名对话']);
@@ -936,7 +960,7 @@
   function deskProjectLabels() {
     const map = new Map();
     for (const el of document.querySelectorAll(`[${DESK_PROJ_ROW}]`)) {
-      const pid = (el.getAttribute(DESK_PROJ_ID) || '').trim().slice(0, 300);
+      const pid = (el.getAttribute(DESK_PROJ_ID) || '').trim();
       const label = (el.getAttribute(DESK_PROJ_LABEL) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
       if (pid && label) { map.set(pid, label); projectNames.set(pid, label); }
     }
@@ -961,7 +985,7 @@
   function projectFromDeskRow(el, labelsMap) {
     const listEl = el?.closest?.(`[${DESK_PROJ_LIST}]`);
     if (!listEl) return undefined;
-    const pid = (listEl.getAttribute(DESK_PROJ_LIST) || '').trim().slice(0, 300);
+    const pid = (listEl.getAttribute(DESK_PROJ_LIST) || '').trim();
     if (!pid) return undefined;
     const name = labelsMap.get(pid) || projectNames.get(pid) || deskArchiveGroupLabel(el, listEl, pid);
     if (!name) return undefined;
@@ -982,14 +1006,14 @@
   function webWorkspaceLabels() {
     const names = new Map();
     for (const el of document.querySelectorAll('[data-cx-region="sidebar"] [data-workspace-drag-row]')) {
-      const wid = (el.getAttribute('data-workspace-drag-row') || '').trim().slice(0, 300);
-      if (!wid) continue;
+      const wid = (el.getAttribute('data-workspace-drag-row') || '').trim();
+      if (!wid || isRemoteFallbackWorkspaceId(wid)) continue;
       const name = webWorkspaceLabel(el);
       if (name) { names.set(wid, name); projectNames.set(wid, name); }
     }
     for (const grp of document.querySelectorAll('[data-cx-region="sidebar"] [data-sidebar-group]')) {
-      const wid = (grp.getAttribute('data-sidebar-group') || '').trim().slice(0, 300);
-      if (!wid || names.has(wid)) continue;
+      const wid = (grp.getAttribute('data-sidebar-group') || '').trim();
+      if (!wid || names.has(wid) || isRemoteFallbackWorkspaceId(wid)) continue;
       const pRow = grp.querySelector(`[data-row-key="workspace:${wid.replace(/["\\]/g, '\\$&')}"]`);
       const name = webWorkspaceLabel(pRow);
       if (name) { names.set(wid, name); projectNames.set(wid, name); }
@@ -997,14 +1021,16 @@
     return names;
   }
   // CodexHost Web: only session:<id> rows inside a non-empty <div data-sidebar-group="<workspaceId>">
-  // establish workspace membership from DOM. Recent rows (recent:<id>), custom sections (Pinned/etc.),
-  // and flat-list rows are treated as unknown (undefined) so folding or pagination never drops a group.
+  // establish workspace membership from DOM (remote unmatched fallback containers yield null = flat).
+  // Recent rows (recent:<id>), custom sections (Pinned/etc.), and flat-list rows are treated as
+  // unknown (undefined) so folding or pagination never drops a group.
   function projectFromWebRow(el, rowKey, wsLabels) {
     if (!el || !rowKey?.startsWith('session:')) return undefined;
     const grp = el.closest?.('[data-sidebar-group]');
     if (!grp) return undefined;
-    const wid = (grp.getAttribute('data-sidebar-group') || '').trim().slice(0, 300);
+    const wid = (grp.getAttribute('data-sidebar-group') || '').trim();
     if (!wid) return undefined;
+    if (isRemoteFallbackWorkspaceId(wid)) return null;
     const name = wsLabels.get(wid) || projectNames.get(wid) || '';
     return { key: wid, name };
   }
@@ -1126,8 +1152,9 @@
     const input = document.createElement('input'); input.id = id; input.type = 'checkbox'; input.className = 'rt-switch';
     input.setAttribute('role', 'switch');
     input.addEventListener('change', () => {
+      const prev = { ...prefs };
       prefs[prefName] = input.checked;
-      if (!savePrefs()) { prefs = parsePrefs(readStore(prefsKey)); fillPrefs(); return; }
+      if (!savePrefs()) { prefs = prev; fillPrefs(); return; }
       if (prefName === 'groupByProject') {
         if (prefs.groupByProject) refresh();
         else { render(); layout(); }
@@ -1154,9 +1181,10 @@
     langSelect.append(opt);
   }
   langSelect.addEventListener('change', () => {
+    const prev = { ...prefs };
     const val = langSelect.value;
     prefs.language = val === 'auto' || Object.hasOwn(STRINGS, val) ? val : 'auto';
-    if (!savePrefs()) { prefs = parsePrefs(readStore(prefsKey)); fillPrefs(); return; }
+    if (!savePrefs()) { prefs = prev; fillPrefs(); return; }
     if (localize()) { labels(); fillPrefs(); hideMenu(); render(); if (web) fillGone(); }
   }, opts);
   selectWrap.append(langSelect);
