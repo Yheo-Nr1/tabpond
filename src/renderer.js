@@ -771,7 +771,7 @@
   const OLD_UNTITLED = new Set(['未命名对话']);
   const prefsKey = key + ':prefs', projKey = key + ':projects';
   let prefs = parsePrefs(readStore(prefsKey)), savedPrefs = '';
-  const collapsedProjects = restoreCollapsedProjects(readStore(projKey));
+  let collapsedProjects = restoreCollapsedProjects(readStore(projKey));
   let savedProjects = '';
   let str = {}, lang = '';
   function localize() {
@@ -1060,14 +1060,21 @@
     savedPrefs = value;
     return true;
   }
-  function saveCollapsedProjects() {
+  function saveCollapsedProjects(changedKey, collapsed) {
+    if (changedKey !== undefined) {
+      const raw = readStore(projKey);
+      const latest = raw !== null ? restoreCollapsedProjects(raw) : { ...collapsedProjects };
+      if (collapsed) latest[changedKey] = true; else delete latest[changedKey];
+      collapsedProjects = latest;
+      const value = JSON.stringify(collapsedProjects);
+      if (writeStore(projKey, value)) savedProjects = value;
+      return;
+    }
     const value = JSON.stringify(collapsedProjects);
     if (value !== savedProjects && writeStore(projKey, value)) savedProjects = value;
   }
   function toggleProject(pKey) {
-    if (collapsedProjects[pKey]) delete collapsedProjects[pKey];
-    else collapsedProjects[pKey] = true;
-    saveCollapsedProjects();
+    saveCollapsedProjects(pKey, !collapsedProjects[pKey]);
     render(); layout();
   }
   // A draft (CodexHost Web's new chat before its first message) has a tab but is never saved.
@@ -1086,9 +1093,10 @@
       const projKeys = Object.keys(collapsedProjects);
       if (projKeys.length > 100) {
         const live = new Set(tabs.map(t => projectOf(t.id)?.key).filter(Boolean));
-        for (const k of projKeys) if (!live.has(k)) delete collapsedProjects[k];
+        let pruned = false;
+        for (const k of projKeys) if (!live.has(k)) { delete collapsedProjects[k]; pruned = true; }
+        if (pruned) saveCollapsedProjects();
       }
-      saveCollapsedProjects();
     }
   }
   // After the tab list or the lineage changed: every tab records its parent, a subthread tab gets
@@ -1271,6 +1279,11 @@
   window.addEventListener('resize', () => { if (!prefsEl.hidden) placePrefs(); }, opts);
   window.addEventListener('storage', e => {
     if (e.key === null) { saved = savedGroups = savedSubOrder = savedPrefs = savedProjects = ''; }
+    if (e.key === null || e.key === projKey) {
+      savedProjects = typeof e.newValue === 'string' ? e.newValue : '';
+      collapsedProjects = restoreCollapsedProjects(e.newValue);
+      if (e.key === projKey) { render(); layout(); return; }
+    }
     if (e.key !== null && e.key !== prefsKey) return;
     // Sync write cache with the external write so toggling back in this window writes through.
     savedPrefs = typeof e.newValue === 'string' ? e.newValue : '';
@@ -1665,7 +1678,7 @@
       lastActiveRoot = activeRoot;
       if (prefs.groupByProject) {
         const ap = projectOf(activeRoot);
-        if (ap && collapsedProjects[ap.key]) { delete collapsedProjects[ap.key]; saveCollapsedProjects(); }
+        if (ap && collapsedProjects[ap.key]) saveCollapsedProjects(ap.key, false);
       }
     } else if (!activeRoot) {
       lastActiveRoot = '';

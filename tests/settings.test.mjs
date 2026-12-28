@@ -91,8 +91,9 @@ function matchCompound(el, sel) {
   });
 }
 
-function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = false, hasCodexHostIcons = false } = {}) {
-  const store = new Map(Object.entries(initialStore));
+function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = null, throwStorage = false, hasCodexHostIcons = false } = {}) {
+  const store = sharedStore || new Map();
+  for (const [k, v] of Object.entries(initialStore)) store.set(k, v);
   let failNextSet = 0, activeListeners = 0;
   function makeEmitter(target) {
     const map = new Map();
@@ -1150,6 +1151,63 @@ test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible cl
     assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:prefs')).groupByProject, true);
   } finally {
     dispose();
+  }
+});
+
+test('Multi-window collapsed projects: merge-on-save preserves other window folds and storage event syncs live', () => {
+  const shared = new Map([
+    ['ruoyu-horizontal-tabs:v1', JSON.stringify([
+      { id: 'a1', title: 'A1' },
+      { id: 'b1', title: 'B1' },
+    ])],
+    ['ruoyu-horizontal-tabs:v1:prefs', JSON.stringify({ groupByProject: true })],
+  ]);
+  const envA = createStrictEnv({ host: 'ext', sharedStore: shared });
+  const envB = createStrictEnv({ host: 'ext', sharedStore: shared });
+  addDeskProject(envA, 'pa', 'Alpha', [['a1', 'A1', false]]);
+  addDeskProject(envA, 'pb', 'Beta', [['b1', 'B1', false]]);
+  addDeskProject(envB, 'pa', 'Alpha', [['a1', 'A1', false]]);
+  addDeskProject(envB, 'pb', 'Beta', [['b1', 'B1', false]]);
+  const disposeA = envA.start();
+  const disposeB = envB.start();
+  let disposeC = null;
+  try {
+    const listA = envA.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    const listB = envB.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    // Window A collapses project Alpha.
+    listA.children[0].querySelector('.rt-proj-head').click();
+    assert.ok(listA.children[0].classList.contains('rt-proj-collapsed'));
+    eq(JSON.parse(shared.get('ruoyu-horizontal-tabs:v1:projects')), { pa: true });
+    // Window B refreshes (idle persist must NOT overwrite pa) and then collapses Beta WITHOUT having received a storage event yet.
+    envB.triggerMutation();
+    eq(JSON.parse(shared.get('ruoyu-horizontal-tabs:v1:projects')), { pa: true });
+    listB.children[1].querySelector('.rt-proj-head').click();
+    // Both pa and pb MUST be preserved in shared storage!
+    eq(JSON.parse(shared.get('ruoyu-horizontal-tabs:v1:projects')), { pa: true, pb: true });
+    assert.ok(listB.children[0].classList.contains('rt-proj-collapsed'));
+    assert.ok(listB.children[1].classList.contains('rt-proj-collapsed'));
+    // Storage event to Window A syncs both folds live.
+    envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:projects', newValue: shared.get('ruoyu-horizontal-tabs:v1:projects') });
+    assert.ok(listA.children[0].classList.contains('rt-proj-collapsed'));
+    assert.ok(listA.children[1].classList.contains('rt-proj-collapsed'));
+    // Reload (fresh Window C reading shared storage) restores BOTH pa and pb collapsed!
+    const envC = createStrictEnv({ host: 'ext', sharedStore: shared });
+    addDeskProject(envC, 'pa', 'Alpha', [['a1', 'A1', false]]);
+    addDeskProject(envC, 'pb', 'Beta', [['b1', 'B1', false]]);
+    disposeC = envC.start();
+    const listC = envC.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    assert.ok(listC.children[0].classList.contains('rt-proj-collapsed'));
+    assert.ok(listC.children[1].classList.contains('rt-proj-collapsed'));
+    // Window B expands Beta -> storage still keeps Alpha collapsed, and storage event syncs Window A.
+    listB.children[1].querySelector('.rt-proj-head').click();
+    eq(JSON.parse(shared.get('ruoyu-horizontal-tabs:v1:projects')), { pa: true });
+    envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:projects', newValue: shared.get('ruoyu-horizontal-tabs:v1:projects') });
+    assert.ok(listA.children[0].classList.contains('rt-proj-collapsed'));
+    assert.ok(!listA.children[1].classList.contains('rt-proj-collapsed'));
+  } finally {
+    disposeC?.();
+    disposeB();
+    disposeA();
   }
 });
 
