@@ -1456,8 +1456,20 @@
   const resized = new ResizeObserver(() => {
     if (web) { alignSub(); if (goneId) placeGone(); if (!prefsEl.hidden) placePrefs(); } else layout();
   });
+  // Light or dark, read from the text color the app gives the bar (its own theme variables), so
+  // project colors and light-dark() follow the app even where it sets no color-scheme.
+  let tone = '';
+  function syncTone() {
+    const m = String(getComputedStyle(bar).color || '').match(/[\d.]+/g);
+    if (!m || m.length < 3) return;
+    const next = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2] > 140 ? 'dark' : 'light';
+    if (next === tone) return;
+    tone = next;
+    for (const el of [bar, menu, prefsEl, ghost]) el.dataset.tone = tone;
+  }
   function layout() {
     if (disposed) return;
+    syncTone();
     if (web) return webLayout();
     const main = Array.from(document.querySelectorAll('[data-app-shell-main-surface], main')).find(visible);
     const titlebar = Array.from(document.querySelectorAll('[data-app-shell-main-titlebar], header')).find(visible);

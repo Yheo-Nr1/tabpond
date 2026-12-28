@@ -7,8 +7,8 @@
 #ruoyu-chat-tabs .rt-item{border-radius:var(--dsw-radius-sm,8px)}
 #ruoyu-chat-tabs .rt-item.rt-child{border-radius:var(--dsw-radius-xs,6px)}
 #ruoyu-chat-tabs .rt-settings,#ruoyu-chat-tabs .rt-add{border-radius:var(--dsw-radius-sm,8px)}
-#ruoyu-chat-tabs .rt-proj-group{border-radius:var(--dsw-radius-sm,8px)}
-#ruoyu-chat-tabs .rt-proj-group .rt-item,#ruoyu-chat-tabs .rt-proj-head{border-radius:var(--dsw-radius-xs,6px)}
+#ruoyu-chat-tabs .rt-proj-group{height:30px;border-radius:var(--dsw-radius-sm,8px)}
+#ruoyu-chat-tabs .rt-proj-group .rt-item{height:24px;border-radius:var(--dsw-radius-xs,6px)}
 #ruoyu-chat-tabs .rt-kids{color:var(--dsw-alias-label-secondary,#61666b)}
 /* Same colors as the sidebar's state dots: spinner while running, orange when it needs you, green when done. */
 #ruoyu-chat-tabs .rt-dot[data-state=done]{background:var(--dsw-alias-state-success-primary,#22a06b)}
@@ -16,28 +16,29 @@
 #ruoyu-chat-tabs .rt-dot[data-state=error]{background:var(--dsw-alias-state-error-primary,#e5484d)}
 #ruoyu-chat-tabs .rt-dot[data-state=running]{width:12px;height:12px;color:var(--dsw-alias-label-tertiary,#8a8f94);animation-duration:1.5s}
 #ruoyu-chat-tabs .rt-agent{border-radius:3px}
-#ruoyu-chat-tabs-menu{border:0;background:var(--dsw-menu-surface-fill,var(--rt-bg));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,none);backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent,0 8px 28px rgb(0 0 0/.16));font-family:var(--dsw-font-family,inherit)}
-#ruoyu-chat-tabs-menu button{border-radius:var(--dsw-radius-xs,6px)}
+#ruoyu-chat-tabs-menu{--rt-menu-bg:var(--dsw-menu-surface-fill,color-mix(in srgb,var(--rt-bg,Canvas) 88%,transparent));--rt-menu-blur:var(--dsw-menu-backdrop-filter,blur(20px) saturate(180%));border:0;box-shadow:var(--dsw-elevation-prominent,0 2px 6px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.18));font-family:var(--dsw-font-family,inherit)}
+#ruoyu-chat-tabs-menu button:not(.rt-swatch){border-radius:var(--dsw-radius-xs,6px)}
 #ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--dsw-menu-surface-fill,var(--rt-bg));--rt-prefs-blur:var(--dsw-menu-backdrop-filter,blur(20px) saturate(180%));box-shadow:var(--dsw-elevation-prominent,0 8px 28px rgb(0 0 0/.16));font-family:var(--dsw-font-family,inherit)}
-#ruoyu-chat-tabs-ghost{border-radius:var(--dsw-radius-sm,8px);background:var(--dsw-menu-surface-fill,var(--rt-bg));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,none);backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent,0 8px 28px rgb(0 0 0/.16));font:430 13px/18px var(--dsw-font-family,-apple-system,sans-serif)}
+#ruoyu-chat-tabs-ghost{border-radius:var(--dsw-radius-sm,8px);background:var(--dsw-menu-surface-fill,color-mix(in srgb,var(--rt-bg,Canvas) 86%,transparent));-webkit-backdrop-filter:var(--dsw-menu-backdrop-filter,blur(16px) saturate(160%));backdrop-filter:var(--dsw-menu-backdrop-filter,blur(16px) saturate(160%));box-shadow:var(--dsw-elevation-prominent,0 8px 28px rgb(0 0 0/.16));font:450 13px/18px var(--dsw-font-family,-apple-system,sans-serif)}
 [data-cx-ext-chatgpt-codex-tabs-dragging],[data-cx-ext-chatgpt-codex-tabs-dragging] *{user-select:none!important;-webkit-user-select:none!important;cursor:default!important}
 /* A popped-out window shows one thread: no sidebar, no sidebar rail. */
 [data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"]>:has([data-cx-region="sidebar"]){display:none!important}
 [data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"]>:has([data-cx-region="conversation"]){grid-column:1/span 2!important}
 .rt-back-slot{display:contents}
-#ruoyu-chat-tabs-back{position:fixed;top:9px;right:16px;z-index:46;display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 11px 0 9px;border:0;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,#2631480f);color:var(--dsw-alias-label-secondary,#61666b);font:500 12.5px/1 var(--dsw-font-family,-apple-system,sans-serif);white-space:nowrap;cursor:default;pointer-events:auto;-webkit-app-region:no-drag;app-region:no-drag;transition:background-color .15s,color .15s}
+#ruoyu-chat-tabs-back{position:fixed;top:9px;right:16px;z-index:46;display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 11px 0 9px;border:0;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,#2631480f);color:var(--dsw-alias-label-secondary,#61666b);font:500 12.5px/1 var(--dsw-font-family,-apple-system,sans-serif);white-space:nowrap;cursor:default;pointer-events:auto;-webkit-app-region:no-drag;app-region:no-drag;transition:background-color var(--rt-t-fast,150ms) var(--rt-ease,cubic-bezier(.22,1,.36,1)),color var(--rt-t-fast,150ms) var(--rt-ease,cubic-bezier(.22,1,.36,1)),transform var(--rt-t-press,90ms) ease-out}
 #ruoyu-chat-tabs-back[data-in-header]{position:static;top:auto;right:auto;z-index:auto}
 #ruoyu-chat-tabs-back[data-pending]{visibility:hidden}
 /* Right before the corner seat (blank or sessionless header) nothing else pushes it to the right. */
 .rt-back-slot:has(+ [data-conversation-header-corner]) #ruoyu-chat-tabs-back[data-in-header]{margin-left:auto}
 #ruoyu-chat-tabs-back:hover{background:var(--dsw-alias-interactive-bg-hover-accent,#26314824);color:var(--dsw-alias-label-primary,#0f1115)}
+#ruoyu-chat-tabs-back:active:not(:disabled){transform:scale(.96)}
 #ruoyu-chat-tabs-back:focus-visible{outline:2px solid var(--dsw-alias-link,#4176e6);outline-offset:1px}
 #ruoyu-chat-tabs-back:disabled{opacity:.6}
 /* A tab whose thread was archived or deleted: its own page over the conversation column. */
 #ruoyu-chat-tabs .rt-item.rt-gone .rt-label{opacity:.6}
 #ruoyu-chat-tabs-gone{position:fixed;z-index:20;display:grid;place-items:center;box-sizing:border-box;padding:24px;overflow:auto;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,#0f1115);font-family:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,sans-serif)}
 #ruoyu-chat-tabs-gone[hidden]{display:none}
-#ruoyu-chat-tabs-gone .rt-gone-card{display:flex;flex-direction:column;align-items:center;max-width:380px;text-align:center;animation:rt-gone-in .32s cubic-bezier(.23,1,.32,1)}
+#ruoyu-chat-tabs-gone .rt-gone-card{display:flex;flex-direction:column;align-items:center;max-width:380px;text-align:center;animation:rt-gone-in .32s cubic-bezier(.22,1,.36,1)}
 #ruoyu-chat-tabs-gone .rt-gone-duck{width:168px;height:auto;margin-bottom:-6px}
 #ruoyu-chat-tabs-gone .rt-gone-code{font:700 64px/1 var(--dsw-font-family,-apple-system,sans-serif);letter-spacing:-.04em;color:var(--dsw-alias-label-tertiary,#8a8f94);opacity:.35;font-variant-numeric:tabular-nums}
 #ruoyu-chat-tabs-gone h2{margin:14px 0 0;font-size:17px;line-height:24px;font-weight:600}
@@ -47,7 +48,7 @@
 #ruoyu-chat-tabs-gone .rt-gone-name[hidden]{display:none}
 #ruoyu-chat-tabs-gone .rt-gone-note{margin:10px 0 0;font-size:13.5px;line-height:20px;color:var(--dsw-alias-label-secondary,#61666b);text-wrap:pretty}
 #ruoyu-chat-tabs-gone .rt-gone-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:20px}
-#ruoyu-chat-tabs-gone button{height:32px;padding:0 14px;border:0;border-radius:var(--dsw-radius-sm,8px);font:500 13px/1 var(--dsw-font-family,-apple-system,sans-serif);cursor:default;transition:background-color .15s,opacity .15s,transform .1s}
+#ruoyu-chat-tabs-gone button{height:32px;padding:0 14px;border:0;border-radius:var(--dsw-radius-sm,8px);font:500 13px/1 var(--dsw-font-family,-apple-system,sans-serif);cursor:default;transition:background-color 150ms cubic-bezier(.22,1,.36,1),opacity 150ms cubic-bezier(.22,1,.36,1),transform 90ms ease-out}
 #ruoyu-chat-tabs-gone button:active:not(:disabled){transform:scale(.97)}
 #ruoyu-chat-tabs-gone button:focus-visible{outline:2px solid var(--dsw-alias-link,#4176e6);outline-offset:2px}
 #ruoyu-chat-tabs-gone button:disabled{opacity:.55}
@@ -56,15 +57,15 @@
 #ruoyu-chat-tabs-gone .rt-gone-secondary{background:var(--dsw-alias-interactive-bg-hover,#2631480f);color:var(--dsw-alias-label-primary,#0f1115)}
 #ruoyu-chat-tabs-gone .rt-gone-secondary:hover{background:var(--dsw-alias-interactive-bg-hover-accent,#26314824)}
 @keyframes rt-gone-in{from{opacity:0;transform:translateY(6px)}}
-@media(prefers-reduced-motion:reduce){#ruoyu-chat-tabs-gone .rt-gone-card{animation:none}#ruoyu-chat-tabs-gone button{transition:none}}
+@media(prefers-reduced-motion:reduce){#ruoyu-chat-tabs-gone .rt-gone-card{animation:none}#ruoyu-chat-tabs-gone button,#ruoyu-chat-tabs-back{transition:none}}
 /* CodexHost's floating summary island (changes, subagents) sits at the top of the conversation column: move it below the tab bar (38px for 1 row, 70px when Row 2 is open). */
 [data-cx-region="conversation"]:not([data-phone] *):has(>.rt-web-slot>#ruoyu-chat-tabs:not([hidden])) [data-floating-summary-island]{margin-top:38px!important}
 [data-cx-region="conversation"]:not([data-phone] *):has(>.rt-web-slot>#ruoyu-chat-tabs[data-rows="2"]:not([hidden])) [data-floating-summary-island]{margin-top:70px!important}
 /* A group chat's summary island sits on the second row of the room's header, which the tab bar now follows: move it below the bar. */
 :has(>.rt-web-slot>#ruoyu-chat-tabs:not([hidden]))>[data-floating-summary-island="group"]:not([data-phone] *){margin-top:70px!important}
 :has(>.rt-web-slot>#ruoyu-chat-tabs[data-rows="2"]:not([hidden]))>[data-floating-summary-island="group"]:not([data-phone] *){margin-top:102px!important}
-@media(prefers-reduced-transparency:reduce){#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-bg,Canvas);--rt-prefs-blur:none}}
-@media(prefers-contrast:more){#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-bg,Canvas);--rt-prefs-blur:none;border-color:color-mix(in srgb,var(--rt-fg) 35%,transparent)}}
+@media(prefers-reduced-transparency:reduce){#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-bg,Canvas);--rt-prefs-blur:none}#ruoyu-chat-tabs-menu{--rt-menu-bg:var(--rt-bg,Canvas);--rt-menu-blur:none}#ruoyu-chat-tabs-ghost{background:var(--rt-bg,Canvas);-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1}}
+@media(prefers-contrast:more){#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{--rt-prefs-bg:var(--rt-bg,Canvas);--rt-prefs-blur:none;--rt-menu-bg:var(--rt-bg,Canvas);--rt-menu-blur:none;border:1px solid color-mix(in srgb,var(--rt-fg) 35%,transparent)}#ruoyu-chat-tabs-ghost{background:var(--rt-bg,Canvas);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid color-mix(in srgb,var(--rt-fg) 35%,transparent);opacity:1}}
 /* CodexHost's phone layout has its own thread switcher: the bar stays out of it. The script removes
    the bar there; this only covers the moment between the layout switching and the script reacting. */
 [data-cx-region="app"][data-phone] :is(.rt-web-slot,#ruoyu-chat-tabs,#ruoyu-chat-tabs-gone,#ruoyu-chat-tabs-prefs){display:none!important}
