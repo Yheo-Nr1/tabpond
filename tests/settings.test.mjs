@@ -1,4 +1,5 @@
-// Settings panel, preferences parsing, and Row 1 project grouping: run with `node --test tests/`.
+// Settings panel, preferences parsing, Row 1 project grouping, and 3-host strict-DOM tests.
+// Run with `node --test tests/`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 const source = readFileSync(new URL('src/renderer.js', root), 'utf8');
-function load(web = {}) {
+function loadPure(web = {}) {
   const store = new Map();
   const sandbox = {
     window: {}, location: { href: 'http://127.0.0.1/' }, URL,
@@ -16,223 +17,118 @@ function load(web = {}) {
 }
 const plain = v => JSON.parse(JSON.stringify(v));
 const eq = (actual, expected, msg) => assert.deepEqual(plain(actual), plain(expected), msg);
-const m = load();
+const m = loadPure();
 const L = edges => new Map(Object.entries(edges));
 const T = (...items) => items.map(x => (typeof x === 'string' ? { id: x, title: x.toUpperCase() } : x));
 const ids = list => list.map(x => x.id);
 
-test('parsePrefs returns defaults on missing or malformed input and validates every field', () => {
-  const defaults = {
-    groupByProject: false,
-    showAgentIcons: true,
-    shortcuts: true,
-    dragToPopout: true,
-    language: 'auto',
-  };
-  eq(m.DEFAULT_PREFS, defaults);
-  eq(m.parsePrefs(null), defaults);
-  eq(m.parsePrefs(''), defaults);
-  eq(m.parsePrefs('{bad json'), defaults);
-  eq(m.parsePrefs('[]'), defaults);
-  eq(m.parsePrefs('"hello"'), defaults);
-  eq(m.parsePrefs('42'), defaults);
-  // Valid partial overrides merge onto defaults; invalid field types fall back individually.
-  eq(m.parsePrefs(JSON.stringify({
-    groupByProject: true,
-    showAgentIcons: 'no',
-    shortcuts: false,
-    dragToPopout: 0,
-    language: 'zh-CN',
-    unknown: 123,
-  })), {
-    groupByProject: true,
-    showAgentIcons: true,
-    shortcuts: false,
-    dragToPopout: true,
-    language: 'zh-CN',
+// ---- Strict DOM test harness (real insertBefore errors, capture/bubble propagation, AbortSignal) ----
+function matchSimple(el, sel) {
+  let s = sel.trim();
+  if (!s) return false;
+  // Support :is(a, b)
+  const isM = s.match(/^(.*):is\(([^)]+)\)(.*)$/);
+  if (isM) return isM[2].split(',').some(p => matchSimple(el, isM[1] + p.trim() + isM[3]));
+  // Support :not(...)
+  const nots = [];
+  s = s.replace(/:not\(([^)]+)\)/g, (_, inner) => { nots.push(inner.trim()); return ''; });
+  for (const n of nots) if (matchSimple(el, n)) return false;
+  // Extract [attr...]
+  const attrRe = /\[([^\]=^$*]+)(?:(\^=|=)["']?([^"'\]]*)["']?)?\]/g;
+  const attrs = [];
+  s = s.replace(attrRe, (_, name, op, val) => { attrs.push([name.trim(), op || '', val ?? '']); return ''; });
+  for (const [name, op, val] of attrs) {
+    if (name === 'hidden') { if (!el.hidden) return false; continue; }
+    if (!el.hasAttribute(name)) return false;
+    const got = el.getAttribute(name) ?? '';
+    if (op === '=' && got !== val) return false;
+    if (op === '^=' && !got.startsWith(val)) return false;
+  }
+  // Extract :disabled
+  if (s.includes(':disabled')) { if (!el.disabled) return false; s = s.replace(/:disabled/g, ''); }
+  // Tag, #id, .classes
+  const tagM = s.match(/^([a-zA-Z][a-zA-Z0-9-]*)/);
+  if (tagM) { if (el.tagName !== tagM[1].toUpperCase()) return false; s = s.slice(tagM[0].length); }
+  const idM = s.match(/#([\w-]+)/);
+  if (idM) { if (el.id !== idM[1]) return false; s = s.replace(idM[0], ''); }
+  for (const cm of s.matchAll(/\.([\w-]+)/g)) if (!el.classList.contains(cm[1])) return false;
+  return true;
+}
+
+function matchCompound(el, sel) {
+  const parts = [];
+  let buf = '', depth = 0;
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    if (ch === ',' && depth === 0) { parts.push(buf.trim()); buf = ''; }
+    else buf += ch;
+  }
+  if (buf.trim()) parts.push(buf.trim());
+  return parts.some(branch => {
+    const tokens = [];
+    let cur = '', d = 0;
+    for (let i = 0; i < branch.length; i++) {
+      const ch = branch[i];
+      if (ch === '(' || ch === '[') d++;
+      else if (ch === ')' || ch === ']') d--;
+      if (/\s/.test(ch) && d === 0) { if (cur) { tokens.push(cur); cur = ''; } }
+      else cur += ch;
+    }
+    if (cur) tokens.push(cur);
+    if (!tokens.length || !matchSimple(el, tokens[tokens.length - 1])) return false;
+    let node = el.parentElement;
+    for (let i = tokens.length - 2; i >= 0; i--) {
+      let ok = false;
+      while (node) {
+        if (matchSimple(node, tokens[i])) { ok = true; node = node.parentElement; break; }
+        node = node.parentElement;
+      }
+      if (!ok) return false;
+    }
+    return true;
   });
-  // Unsupported language code falls back to 'auto'.
-  eq(m.parsePrefs(JSON.stringify({ language: 'xx-YY' })).language, 'auto');
-  eq(m.parsePrefs(JSON.stringify({ language: 'ja' })).language, 'ja');
-  eq(m.parsePrefs(JSON.stringify({ language: 'auto' })).language, 'auto');
-});
+}
 
-test('pickLang follows app language on auto and overrides when a valid language is chosen', () => {
-  assert.equal(m.pickLang('en-US', 'auto'), 'en');
-  assert.equal(m.pickLang('zh-CN', 'auto'), 'zh-CN');
-  assert.equal(m.pickLang('zh-TW', 'auto'), 'zh-TW');
-  assert.equal(m.pickLang('zh-Hant-HK', 'auto'), 'zh-TW');
-  assert.equal(m.pickLang('pt-BR', 'auto'), 'pt');
-  assert.equal(m.pickLang('pt-PT', 'auto'), 'pt-PT');
-  assert.equal(m.pickLang('ja-JP', 'auto'), 'ja');
-  assert.equal(m.pickLang('sv-SE', 'auto'), 'en');
-  // Explicit override wins over app language.
-  assert.equal(m.pickLang('en-US', 'zh-CN'), 'zh-CN');
-  assert.equal(m.pickLang('zh-CN', 'en'), 'en');
-  assert.equal(m.pickLang('zh-CN', 'ja'), 'ja');
-  // Unknown preference falls back to app language.
-  assert.equal(m.pickLang('fr-FR', 'invalid'), 'fr');
-});
-
-test('restoreCollapsedProjects keeps valid boolean entries and ignores bad data', () => {
-  eq(m.restoreCollapsedProjects(null), {});
-  eq(m.restoreCollapsedProjects('not json'), {});
-  eq(m.restoreCollapsedProjects('["a"]'), {});
-  eq(m.restoreCollapsedProjects(JSON.stringify({
-    '/work/app': true,
-    '/work/lib': false,
-    '': true,
-    bad: 'yes',
-    ['x'.repeat(301)]: true,
-  })), { '/work/app': true, '/work/lib': false });
-});
-
-test('normalizeProject derives names from paths and filters non-project sidebar sections', () => {
-  eq(m.normalizeProject('/Users/alice/code/my-app/', ''), { key: '/Users/alice/code/my-app', name: 'my-app' });
-  eq(m.normalizeProject('C:\\dev\\repo\\', ''), { key: 'C:\\dev\\repo', name: 'repo' });
-  eq(m.normalizeProject('ws-1', 'Alpha'), { key: 'ws-1', name: 'Alpha' });
-  eq(m.normalizeProject('', '  Beta  Project  '), { key: 'beta project', name: 'Beta Project' });
-  assert.equal(m.normalizeProject('/', ''), null);
-  assert.equal(m.normalizeProject('', ''), null);
-  for (const ignored of ['Recent', 'Pinned', 'Threads', 'Group Chats', 'Archived', '最近', '置顶', '群聊']) {
-    assert.equal(m.normalizeProject('', ignored), null, ignored);
+function createStrictEnv({ host = 'injector', initialStore = {}, throwStorage = false, hasCodexHostIcons = false } = {}) {
+  const store = new Map(Object.entries(initialStore));
+  let activeListeners = 0;
+  function makeEmitter(target) {
+    const map = new Map();
+    return {
+      addEventListener(type, fn, opts) {
+        const capture = typeof opts === 'boolean' ? opts : !!opts?.capture;
+        const signal = typeof opts === 'object' ? opts?.signal : undefined;
+        if (signal?.aborted) return;
+        const entry = { fn, capture };
+        if (!map.has(type)) map.set(type, []);
+        map.get(type).push(entry);
+        activeListeners++;
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            const arr = map.get(type);
+            if (!arr) return;
+            const i = arr.indexOf(entry);
+            if (i >= 0) { arr.splice(i, 1); activeListeners--; }
+          }, { once: true });
+        }
+      },
+      removeEventListener(type, fn, opts) {
+        const capture = typeof opts === 'boolean' ? opts : !!opts?.capture;
+        const arr = map.get(type);
+        if (!arr) return;
+        const i = arr.findIndex(e => e.fn === fn && e.capture === capture);
+        if (i >= 0) { arr.splice(i, 1); activeListeners--; }
+      },
+      _entries(type, capture) { return (map.get(type) || []).filter(e => e.capture === capture).slice(); },
+    };
   }
-});
-
-test('projectFromProps reads cwd/workspace/project from fiber props and enforces expectedId on page walks', () => {
-  eq(m.projectFromProps({ cwd: '/Users/yry/alpha' }), { key: '/Users/yry/alpha', name: 'alpha' });
-  eq(m.projectFromProps({ workspace: { id: 'w1', name: 'Codex Tabs', path: '/repo/tabs' } }),
-    { key: '/repo/tabs', name: 'Codex Tabs' });
-  eq(m.projectFromProps({ thread: { id: 't1', workspaceRoot: '/repo/one' } }, 't1'),
-    { key: '/repo/one', name: 'one' });
-  // Mismatched thread id is rejected when expectedId is provided (page-level fiber walk).
-  assert.equal(m.projectFromProps({ thread: { id: 'other', workspaceRoot: '/repo/other' } }, 't1'), null);
-  // Explicit workspace context providers (no thread id) still work on page-level walks.
-  eq(m.projectFromProps({ activeWorkspace: { path: '/repo/active', name: 'Active' } }, 't1'),
-    { key: '/repo/active', name: 'Active' });
-  assert.equal(m.projectFromProps({ title: 'Random Heading' }, 't1'), null);
-});
-
-test('groupHeadsByProject arranges Row 1 in first-seen project order without mutating tabs', () => {
-  const lineage = L({ a1: 'a', d1: 'd' });
-  const tabs = m.arrange(T(
-    { id: 'a', title: 'A', status: 'done' },
-    { id: 'a1', title: 'A1', status: 'waiting' },
-    { id: 'u1', title: 'Ungrouped' },
-    { id: 'b', title: 'B', status: 'running' },
-    { id: 'd', title: 'D' },
-    { id: 'd1', title: 'D1', status: 'error' },
-    { id: 'g', title: 'Room' },
-    { id: 'group:r1', title: 'Group Chat' },
-    { id: 'draft-1', title: '', draft: true },
-    { id: 'c', title: 'C' },
-  ), lineage);
-  const snapshot = plain(tabs);
-  const entries = m.shown(tabs, lineage, 'b', () => false);
-  const heads = entries.filter(e => e.head);
-  const projMap = new Map([
-    ['a', { key: '/p/alpha', name: 'alpha' }],
-    ['d', { key: '/p/alpha', name: 'alpha' }],
-    ['b', { key: '/p/beta', name: 'beta' }],
-    ['c', { key: '/p/beta', name: 'beta' }],
-    // Even if a group chat or draft somehow appeared in the map, they must stay ungrouped.
-    ['group:r1', { key: '/p/alpha', name: 'alpha' }],
-    ['draft-1', { key: '/p/alpha', name: 'alpha' }],
-  ]);
-  const res = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, () => false, 'b', lineage);
-  // Underlying tabs array is untouched.
-  eq(tabs, snapshot);
-  // Blocks follow first-seen order: [alpha: a, d], u1, [beta: b, c], g, group:r1, draft-1.
-  eq(res.blocks.map(b => b.kind === 'project' ? `${b.name}:${ids(b.items).join(',')}` : b.entry.id),
-    ['alpha:a,d', 'u1', 'beta:b,c', 'g', 'group:r1', 'draft-1']);
-  // On-screen Row 1 order matches ⌘1–⌘9 targets.
-  eq(ids(res.visibleHeads), ['a', 'd', 'u1', 'b', 'c', 'g', 'group:r1', 'draft-1']);
-  assert.equal(m.shortcutTarget(res.visibleHeads, '1'), 'a');
-  assert.equal(m.shortcutTarget(res.visibleHeads, '2'), 'd');
-  assert.equal(m.shortcutTarget(res.visibleHeads, '3'), 'u1');
-  assert.equal(m.shortcutTarget(res.visibleHeads, '4'), 'b');
-  assert.equal(m.shortcutTarget(res.visibleHeads, '9'), 'draft-1');
-});
-
-test('collapsed project groups hide their tabs, show count and most urgent status including subthreads', () => {
-  const lineage = L({ a1: 'a', d1: 'd' });
-  const tabs = m.arrange(T(
-    { id: 'a', title: 'A', status: 'done' },
-    { id: 'a1', title: 'A1', status: 'waiting' },
-    { id: 'd', title: 'D', status: 'running' },
-    { id: 'd1', title: 'D1', status: 'error' },
-    { id: 'b', title: 'B' },
-  ), lineage);
-  const entries = m.shown(tabs, lineage, 'a1', () => true);
-  const heads = entries.filter(e => e.head);
-  const projMap = new Map([
-    ['a', { key: '/p/alpha', name: 'alpha' }],
-    ['d', { key: '/p/alpha', name: 'alpha' }],
-    ['b', { key: '/p/beta', name: 'beta' }],
-  ]);
-  const res = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, k => k === '/p/alpha', 'a1', lineage);
-  const alpha = res.blocks[0];
-  assert.equal(alpha.kind, 'project');
-  assert.equal(alpha.collapsed, true);
-  assert.equal(alpha.count, 2);
-  // Most urgent across a (done), a1 (waiting), d (running), d1 (error) is 'waiting'.
-  assert.equal(alpha.summary, 'waiting');
-  // Active subthread a1 belongs to root a inside collapsed alpha -> alpha.active is true.
-  assert.equal(alpha.active, true);
-  // Collapsed project tabs are omitted from visibleHeads; ⌘1 targets 'b' now.
-  eq(ids(res.visibleHeads), ['b']);
-  assert.equal(m.shortcutTarget(res.visibleHeads, '1'), 'b');
-  // Expanding alpha immediately puts a and d back in visibleHeads.
-  const expanded = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, () => false, 'a1', lineage);
-  eq(ids(expanded.visibleHeads), ['a', 'd', 'b']);
-  assert.equal(expanded.blocks[0].summary, '');
-});
-
-test('applyDrop subset reorders tabs inside a project without disturbing other tabs', () => {
-  const lineage = L({ a2s: 'a2' });
-  const tabs = m.arrange(T('a1', 'x', 'a2', 'a2s', 'y', 'a3'), lineage);
-  // Drag a3 (index 2 in project A) to index 0 within project A.
-  const plan = { kind: 'subset', units: [['a1'], ['a2'], ['a3']], from: 2, lo: 0, hi: 2 };
-  const next = m.applyDrop(tabs, lineage, plan, 0);
-  // Project A slots become [a3, a1, a2(+a2s)] while x and y remain in their exact slots.
-  eq(ids(next), ['a3', 'x', 'a1', 'y', 'a2', 'a2s']);
-});
-
-test('stored preserves valid project metadata on threads and omits it when absent or invalid', () => {
-  eq(m.stored({ id: 't1', title: 'T1', project: { key: '/work/app/', name: '' } }),
-    { id: 't1', title: 'T1', project: { key: '/work/app', name: 'app' } });
-  eq(m.stored({ id: 't1', title: 'T1', project: { key: '', name: 'Recent' } }),
-    { id: 't1', title: 'T1' });
-  eq(m.stored({ id: 'group:room', title: 'Room', project: { key: '/work/app', name: 'app' } }),
-    { id: 'group:room', title: 'Room' });
-});
-
-test('CSS covers settings button, settings panel, Apple switch, project groups, and accessibility media queries', () => {
-  const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
-  const webCss = readFileSync(new URL('src/tabs-web.css', root), 'utf8');
-  for (const sel of [
-    '#ruoyu-chat-tabs-prefs', '.rt-settings', '.rt-actions', '.rt-prefs-group', '.rt-prefs-row',
-    '.rt-switch', '.rt-select', '.rt-proj-group', '.rt-proj-head', '.rt-proj-meta',
-    'prefers-reduced-motion:reduce', 'prefers-reduced-transparency:reduce', 'prefers-contrast:more',
-  ]) {
-    assert.ok(css.includes(sel), `tabs.css missing ${sel}`);
-  }
-  assert.ok(webCss.includes('#ruoyu-chat-tabs-prefs'));
-  assert.ok(webCss.includes('.rt-proj-group'));
-  assert.ok(webCss.includes('.rt-settings'));
-});
-
-test('settings button sits left of +, uses outline duck SVG, manages focus, persists prefs, and toggles Row 1 project grouping', () => {
-  const store = new Map([
-    ['ruoyu-horizontal-tabs:v1', JSON.stringify([
-      { id: 't1', title: 'Alpha One', project: { key: '/work/alpha', name: 'alpha' } },
-      { id: 't2', title: 'Solo Thread' },
-      { id: 't3', title: 'Alpha Two', project: { key: '/work/alpha', name: 'alpha' } },
-    ])],
-  ]);
+  const winEm = makeEmitter('win'), docEm = makeEmitter('doc');
   const makeEl = tag => {
-    const attrs = new Map(), listeners = new Map(), classes = new Set(), children = [];
+    const attrs = new Map(), classes = new Set(), children = [], em = makeEmitter(tag);
     let parent = null, inner = '', text = '', hiddenVal = false, checkedVal = false, val = '', disabledVal = false;
+    let box = { left: 200, top: 0, width: 120, height: 28 };
     const el = {
       tagName: tag.toUpperCase(),
       id: '',
@@ -241,6 +137,12 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
       dataset: {},
       style: { setProperty(k, v) { this[k] = v; } },
       children,
+      scrollLeft: 0,
+      scrollWidth: 900,
+      clientWidth: 900,
+      get offsetLeft() { return box.left; },
+      get offsetWidth() { return box.width; },
+      setRect(r) { box = { ...box, ...r }; },
       get firstElementChild() { return children[0] || null; },
       get nextElementSibling() {
         if (!parent) return null;
@@ -253,7 +155,11 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
         return i > 0 ? parent.children[i - 1] : null;
       },
       get parentElement() { return parent; },
-      get isConnected() { return !!parent; },
+      get isConnected() {
+        let cur = el;
+        while (cur) { if (cur === body || cur === head || cur === docEl) return true; cur = cur.parentElement; }
+        return false;
+      },
       get hidden() { return hiddenVal; },
       set hidden(v) { hiddenVal = !!v; },
       get checked() { return checkedVal; },
@@ -261,7 +167,7 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
       get value() { return val; },
       set value(v) { val = String(v); },
       get disabled() { return disabledVal; },
-      set disabled(v) { disabledVal = !!v; },
+      set disabled(v) { disabledVal = !!v; if (disabledVal) attrs.set('disabled', ''); else attrs.delete('disabled'); },
       get className() { return [...classes].join(' '); },
       set className(s) { classes.clear(); for (const c of String(s).split(/\s+/).filter(Boolean)) classes.add(c); },
       classList: {
@@ -272,11 +178,22 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
       },
       get innerHTML() { return inner; },
       set innerHTML(v) { inner = String(v); },
-      get textContent() { return text; },
-      set textContent(v) { text = String(v); },
-      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') el.id = String(v); },
+      get textContent() {
+        if (children.length) return children.map(c => c.textContent).join('');
+        return text;
+      },
+      set textContent(v) {
+        while (children.length) children[0].remove();
+        text = String(v);
+      },
+      setAttribute(k, v) {
+        const s = String(v);
+        attrs.set(k, s);
+        if (k === 'id') el.id = s;
+        if (k === 'tabindex') el.tabIndex = Number(s);
+      },
       getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-      removeAttribute(k) { attrs.delete(k); },
+      removeAttribute(k) { attrs.delete(k); if (k === 'id') el.id = ''; },
       hasAttribute(k) { return attrs.has(k); },
       append(...nodes) {
         for (const n of nodes) {
@@ -295,6 +212,12 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
         }
       },
       insertBefore(n, ref) {
+        // Strict real-DOM check: throws NotFoundError if ref is not a direct child of el!
+        if (ref != null && ref.parentElement !== el) {
+          const err = new Error('The node before which the new node is to be inserted is not a child of this node.');
+          err.name = 'NotFoundError';
+          throw err;
+        }
         if (n.parentElement) n.remove();
         n._setParent(el);
         const i = ref ? children.indexOf(ref) : -1;
@@ -318,18 +241,7 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
         while (cur) { if (cur.matches(sel)) return cur; cur = cur.parentElement; }
         return null;
       },
-      matches(sel) {
-        return sel.split(',').some(part => {
-          const s = part.trim();
-          if (s === '[hidden]') return hiddenVal;
-          if (s.startsWith('.')) return classes.has(s.slice(1));
-          if (s.startsWith('#')) return el.id === s.slice(1);
-          if (s === 'input:not(:disabled)') return el.tagName === 'INPUT' && !disabledVal;
-          if (s === 'select:not(:disabled)') return el.tagName === 'SELECT' && !disabledVal;
-          if (s === 'button:not(:disabled)') return el.tagName === 'BUTTON' && !disabledVal;
-          return false;
-        });
-      },
+      matches(sel) { return matchCompound(el, sel); },
       querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
       querySelectorAll(sel) {
         const out = [];
@@ -342,116 +254,648 @@ test('settings button sits left of +, uses outline duck SVG, manages focus, pers
         walk(el);
         return out;
       },
-      getBoundingClientRect() { return { left: 200, top: 0, right: 1100, bottom: 800, width: 900, height: 800 }; },
-      focus() { doc.activeElement = el; },
-      addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
-      removeEventListener(type, fn) { const arr = listeners.get(type); if (arr) { const i = arr.indexOf(fn); if (i >= 0) arr.splice(i, 1); } },
-      dispatch(type, ev = {}) {
-        const e = { target: el, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...ev };
-        for (const fn of [...(listeners.get(type) || [])]) fn(e);
+      getBoundingClientRect() {
+        return { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height, width: box.width, height: box.height };
+      },
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      focus() {
+        if (disabledVal) return;
+        const prev = doc.activeElement;
+        if (prev === el) return;
+        doc.activeElement = el;
+        if (prev && prev.dispatchEvent) prev.dispatchEvent({ type: 'focusout', bubbles: true, relatedTarget: el });
+      },
+      click() { el.dispatchEvent({ type: 'click', bubbles: true, detail: 1 }); },
+      addEventListener: em.addEventListener,
+      removeEventListener: em.removeEventListener,
+      _entries: em._entries,
+      dispatchEvent(raw) {
+        const path = [];
+        for (let cur = el; cur; cur = cur.parentElement) path.push(cur);
+        const full = [win, doc, ...path.reverse()];
+        const ev = {
+          target: el, bubbles: true, cancelable: true, defaultPrevented: false,
+          _stopped: false, _immediate: false,
+          preventDefault() { this.defaultPrevented = true; },
+          stopPropagation() { this._stopped = true; },
+          stopImmediatePropagation() { this._stopped = true; this._immediate = true; },
+          ...raw,
+        };
+        // Capture phase
+        for (let i = 0; i < full.length - 1 && !ev._stopped; i++) {
+          for (const h of full[i]._entries(ev.type, true)) { h.fn(ev); if (ev._immediate) break; }
+        }
+        // Target phase
+        if (!ev._stopped) {
+          for (const cap of [true, false]) {
+            for (const h of el._entries(ev.type, cap)) { h.fn(ev); if (ev._immediate) break; }
+            if (ev._immediate) break;
+          }
+        }
+        // Bubble phase
+        if (ev.bubbles && !ev._stopped) {
+          for (let i = full.length - 2; i >= 0 && !ev._stopped; i--) {
+            for (const h of full[i]._entries(ev.type, false)) { h.fn(ev); if (ev._immediate) break; }
+          }
+        }
+        return !ev.defaultPrevented;
       },
     };
     return el;
   };
-  const docListeners = new Map(), winListeners = new Map();
-  const body = makeEl('body'), head = makeEl('head'), docEl = makeEl('html'), mainSurface = makeEl('main');
-  mainSurface.setAttribute('data-app-shell-main-surface', '');
-  body.append(mainSurface);
+  const body = makeEl('body'), head = makeEl('head'), docEl = makeEl('html');
   docEl.lang = 'en';
+  docEl.append(head, body);
   const doc = {
     documentElement: docEl, body, head, activeElement: body,
     createElement: makeEl,
-    querySelector: () => null,
-    querySelectorAll: sel => (sel.includes('data-app-shell-main-surface') ? [mainSurface] : []),
-    addEventListener(t, fn) { if (!docListeners.has(t)) docListeners.set(t, []); docListeners.get(t).push(fn); },
-    removeEventListener(t, fn) { const arr = docListeners.get(t); if (arr) { const i = arr.indexOf(fn); if (i >= 0) arr.splice(i, 1); } },
-    dispatch(t, ev) { for (const fn of [...(docListeners.get(t) || [])]) fn({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...ev }); },
+    querySelector: sel => docEl.querySelector(sel),
+    querySelectorAll: sel => docEl.querySelectorAll(sel),
+    addEventListener: docEm.addEventListener,
+    removeEventListener: docEm.removeEventListener,
+    _entries: docEm._entries,
+    dispatchEvent(ev) { return body.dispatchEvent(ev); },
   };
   const win = {
     innerWidth: 1200, innerHeight: 800, screenX: 0, screenY: 0,
     electronBridge: { sendMessageFromView() {} },
-    addEventListener(t, fn) { if (!winListeners.has(t)) winListeners.set(t, []); winListeners.get(t).push(fn); },
-    removeEventListener(t, fn) { const arr = winListeners.get(t); if (arr) { const i = arr.indexOf(fn); if (i >= 0) arr.splice(i, 1); } },
+    addEventListener: winEm.addEventListener,
+    removeEventListener: winEm.removeEventListener,
+    _entries: winEm._entries,
   };
-  class Obs { observe() {} disconnect() {} }
+  Object.defineProperty(win, 'localStorage', {
+    get() {
+      if (throwStorage) { const e = new Error('Access denied'); e.name = 'SecurityError'; throw e; }
+      return { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    },
+  });
+  let navCalls = [], popoutCalls = [], activeWebSession = null, webSessionCb = null, webTreeCb = null;
+  const hostSignal = new AbortController();
+  const makeMount = (parent, pos) => {
+    const container = makeEl('div');
+    if (pos === 'prepend') parent.prepend(container); else parent.append(container);
+    return { container, dispose: () => container.remove() };
+  };
+  let runOpts = { css: '' };
+  if (host === 'ext') {
+    runOpts = {
+      ext: {
+        signal: hostSignal.signal,
+        dom: {
+          mount: (node, parent) => parent.append(node),
+          mark: (el, name) => el.setAttribute('data-cx-chatgpt-codex-tabs-' + name, ''),
+          unmark: (el, name) => el.removeAttribute('data-cx-chatgpt-codex-tabs-' + name),
+        },
+        navigate: { openThread: async id => { navCalls.push(id); } },
+      },
+    };
+  } else if (host === 'web') {
+    const app = makeEl('div'); app.setAttribute('data-cx-region', 'app');
+    const sidebar = makeEl('div'); sidebar.setAttribute('data-cx-region', 'sidebar');
+    const conv = makeEl('div'); conv.setAttribute('data-cx-region', 'conversation');
+    const topbar = makeEl('div'); topbar.setAttribute('data-cx-region', 'topbar');
+    conv.append(topbar); app.append(sidebar, conv); body.append(app);
+    win.__CODEXHOST_DESKTOP_SHELL__ = false;
+    win.open = (...args) => { popoutCalls.push(args); return {}; };
+    runOpts = {
+      web: {
+        signal: hostSignal.signal,
+        dom: {
+          mount: makeMount,
+          mark: (el, name) => el.setAttribute('data-cx-ext-chatgpt-codex-tabs-' + name, ''),
+          unmark: (el, name) => el.removeAttribute('data-cx-ext-chatgpt-codex-tabs-' + name),
+        },
+        session: {
+          getActive: () => activeWebSession,
+          onChange: cb => { webSessionCb = cb; return () => { webSessionCb = null; }; },
+        },
+        threads: {
+          watchTree: cb => { webTreeCb = cb; return () => { webTreeCb = null; }; },
+        },
+        navigate: { openThread: async id => { navCalls.push(id); } },
+        harnesses: { describe: () => ({ name: 'Codex', icon: 'data:image/png;base64,AA==' }) },
+        storage: { onChange: () => () => {}, set: async () => ({}) },
+        backend: { invoke: async () => ({ ok: true }) },
+      },
+    };
+  } else {
+    win.electronBridge = { sendMessageFromView: msg => popoutCalls.push(msg) };
+  }
+  if (host !== 'web') {
+    const main = makeEl('main'); main.setAttribute('data-app-shell-main-surface', '');
+    main.setRect({ left: 200, top: 40, width: 960, height: 760 });
+    body.append(main);
+    if (hasCodexHostIcons) {
+      const sp = makeEl('span'); sp.setAttribute('data-codexhost-sidebar-agent-icon', 'codex');
+      body.append(sp);
+    }
+  }
+  const observers = [];
+  class Obs {
+    constructor(cb) { this.cb = cb; this.live = false; observers.push(this); }
+    observe() { this.live = true; }
+    disconnect() { this.live = false; }
+  }
   const sandbox = {
-    window: win, document: doc, navigator: { language: 'en' }, location: { href: 'app://-/index.html' },
+    window: win, document: doc, navigator: { language: 'en', userAgent: 'Mozilla/5.0 (Macintosh)' },
+    location: { href: host === 'web' ? 'http://127.0.0.1/' : 'app://-/index.html', origin: 'http://127.0.0.1' },
     URL, AbortController, MutationObserver: Obs, ResizeObserver: Obs,
-    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    get localStorage() { return win.localStorage; },
+    sessionStorage: { getItem: () => null, setItem: () => {} },
     getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr' }),
-    requestAnimationFrame: fn => { fn(); return 1; }, cancelAnimationFrame: () => {},
+    requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
     setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
     performance: { now: () => 1000 },
     innerWidth: 1200, innerHeight: 800,
+    CSS: { escape: s => s },
   };
-  const dispose = vm.runInNewContext(source, sandbox)(() => {}, { css: '' });
+  const navigate = path => { navCalls.push(path); };
+  const start = () => vm.runInNewContext(source, sandbox)(navigate, runOpts);
+  return {
+    start, makeEl, doc, win, body, store, navCalls, popoutCalls, observers,
+    get activeListeners() { return activeListeners; },
+    setWebSession(s) { activeWebSession = s; },
+    emitWebTree(t) { webTreeCb?.(t); },
+    triggerWebChange() { webSessionCb?.(); },
+  };
+}
+
+// ---- Pure function tests ----
+test('parsePrefs returns defaults on missing or malformed input and validates every field', () => {
+  const defaults = {
+    groupByProject: false,
+    showAgentIcons: true,
+    shortcuts: true,
+    dragToPopout: true,
+    language: 'auto',
+  };
+  eq(m.DEFAULT_PREFS, defaults);
+  eq(m.parsePrefs(null), defaults);
+  eq(m.parsePrefs(''), defaults);
+  eq(m.parsePrefs('{bad json'), defaults);
+  eq(m.parsePrefs('[]'), defaults);
+  eq(m.parsePrefs('"hello"'), defaults);
+  eq(m.parsePrefs('42'), defaults);
+  eq(m.parsePrefs(JSON.stringify({
+    groupByProject: true, showAgentIcons: 'no', shortcuts: false, dragToPopout: 0, language: 'zh-CN', unknown: 123,
+  })), {
+    groupByProject: true, showAgentIcons: true, shortcuts: false, dragToPopout: true, language: 'zh-CN',
+  });
+  eq(m.parsePrefs(JSON.stringify({ language: 'xx-YY' })).language, 'auto');
+  eq(m.parsePrefs(JSON.stringify({ language: 'ja' })).language, 'ja');
+});
+
+test('pickLang follows app language on auto and overrides when a valid language is chosen', () => {
+  assert.equal(m.pickLang('en-US', 'auto'), 'en');
+  assert.equal(m.pickLang('zh-CN', 'auto'), 'zh-CN');
+  assert.equal(m.pickLang('zh-TW', 'auto'), 'zh-TW');
+  assert.equal(m.pickLang('zh-Hant-HK', 'auto'), 'zh-TW');
+  assert.equal(m.pickLang('pt-BR', 'auto'), 'pt');
+  assert.equal(m.pickLang('pt-PT', 'auto'), 'pt-PT');
+  assert.equal(m.pickLang('sv-SE', 'auto'), 'en');
+  assert.equal(m.pickLang('en-US', 'zh-CN'), 'zh-CN');
+  assert.equal(m.pickLang('zh-CN', 'en'), 'en');
+  assert.equal(m.pickLang('fr-FR', 'invalid'), 'fr');
+});
+
+test('restoreCollapsedProjects keeps valid boolean entries and ignores bad data', () => {
+  eq(m.restoreCollapsedProjects(null), {});
+  eq(m.restoreCollapsedProjects('not json'), {});
+  eq(m.restoreCollapsedProjects('["a"]'), {});
+  eq(m.restoreCollapsedProjects(JSON.stringify({
+    'ws-1': true, 'ws-2': false, '': true, bad: 'yes', ['x'.repeat(301)]: true,
+  })), { 'ws-1': true, 'ws-2': false });
+});
+
+test('projectFromWebSession treats workspaceId: null as explicit ungrouped even with cwd, and keeps workspaceId as unified key', () => {
+  const names = new Map([['ws-1', 'My Workspace']]);
+  // Explicit null workspaceId with cwd -> null (explicitly ungrouped, never falls back to cwd!).
+  assert.equal(m.projectFromWebSession({ id: 't1', workspaceId: null, cwd: '/Users/a/repo', isBlank: false }, names), null);
+  // Known workspaceId uses sidebar label and workspaceId as unified key.
+  eq(m.projectFromWebSession({ id: 't2', workspaceId: 'ws-1', cwd: '/Users/a/other', isBlank: false }, names),
+    { key: 'ws-1', name: 'My Workspace' });
+  // Unrendered workspaceId falls back to cwd basename ONLY for display name, still keyed by workspaceId!
+  eq(m.projectFromWebSession({ id: 't3', workspaceId: 'ws-2', cwd: '/Users/a/fallback-repo/', isBlank: false }, names),
+    { key: 'ws-2', name: 'fallback-repo' });
+  // No sidebar label and no cwd -> undefined (stay ungrouped rather than showing raw id).
+  assert.equal(m.projectFromWebSession({ id: 't4', workspaceId: 'ws-3', cwd: null, isBlank: false }, names), undefined);
+  // Blank draft session -> undefined.
+  assert.equal(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names), undefined);
+});
+
+test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual order for ⌘1-⌘9 and close-next, and summarize collapsed projects', () => {
+  const lineage = L({ a1: 'a', d1: 'd' });
+  const tabs = m.arrange(T(
+    { id: 'a', title: 'A', status: 'done' },
+    { id: 'a1', title: 'A1', status: 'waiting' },
+    { id: 'b', title: 'B', status: 'running' },
+    { id: 'd', title: 'D' },
+    { id: 'd1', title: 'D1', status: 'error' },
+    { id: 'group:r1', title: 'Group Chat' },
+    { id: 'draft-1', title: '', draft: true },
+  ), lineage);
+  const snapshot = plain(tabs);
+  const entries = m.shown(tabs, lineage, 'b', () => false);
+  const heads = entries.filter(e => e.head);
+  const projMap = new Map([
+    ['a', { key: 'p1', name: 'alpha' }],
+    ['d', { key: 'p1', name: 'alpha' }],
+    ['group:r1', { key: 'p1', name: 'alpha' }],
+    ['draft-1', { key: 'p1', name: 'alpha' }],
+  ]);
+  const res = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, () => false, 'b', lineage);
+  eq(tabs, snapshot);
+  eq(ids(res.visibleHeads), ['a', 'd', 'b', 'group:r1', 'draft-1']);
+  // Visible order puts d next to a, so closing a picks d (not b from underlying storage order!).
+  const order = m.visibleOrder(res.visibleHeads, entries);
+  assert.equal(m.pickNext(order, new Set(['a', 'a1']), 'a', lineage, new Set(['d', 'b'])), 'd');
+  assert.equal(m.shortcutTarget(res.visibleHeads, '1'), 'a');
+  assert.equal(m.shortcutTarget(res.visibleHeads, '2'), 'd');
+  assert.equal(m.shortcutTarget(res.visibleHeads, '3'), 'b');
+  // Collapsed project hides items, shows count & urgent status across subthreads, marks active.
+  const collapsed = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, k => k === 'p1', 'a1', lineage);
+  assert.equal(collapsed.blocks[0].collapsed, true);
+  assert.equal(collapsed.blocks[0].count, 2);
+  assert.equal(collapsed.blocks[0].summary, 'waiting');
+  assert.equal(collapsed.blocks[0].active, true);
+  eq(ids(collapsed.visibleHeads), ['b', 'group:r1', 'draft-1']);
+});
+
+test('applyDrop supports both in-project subset reorder and ungrouped tab moving across project blocks', () => {
+  const lineage = L({ a2s: 'a2' });
+  const tabs = m.arrange(T('a1', 'a2', 'a2s', 'u1', 'b1', 'b2'), lineage);
+  // Reorder inside Project A.
+  const subPlan = { kind: 'subset', units: [['a1'], ['a2']], from: 1, lo: 0, hi: 1 };
+  eq(ids(m.applyDrop(tabs, lineage, subPlan, 0)), ['a2', 'a2s', 'a1', 'u1', 'b1', 'b2']);
+  // Move sandwiched ungrouped tab u1 before Project A (multi-root group units).
+  const blockPlan = { kind: 'group', units: [['a1', 'a2'], ['u1'], ['b1', 'b2']], from: 1, lo: 0, hi: 2 };
+  eq(ids(m.applyDrop(tabs, lineage, blockPlan, 0)), ['u1', 'a1', 'a2', 'a2s', 'b1', 'b2']);
+  // Move sandwiched ungrouped tab u1 after Project B.
+  eq(ids(m.applyDrop(tabs, lineage, blockPlan, 2)), ['a1', 'a2', 'a2s', 'b1', 'b2', 'u1']);
+});
+
+test('stored never writes project metadata into tabs storage (same schema as 1.9.0)', () => {
+  eq(m.stored({ id: 't1', title: 'T1', agent: 'codex', parent: 'p1', project: { key: 'k', name: 'n' } }),
+    { id: 't1', title: 'T1', agent: 'codex', parent: 'p1' });
+});
+
+// ---- End-to-end strict-DOM tests across all 3 hosts (injector, ext, web) ----
+function addDeskProject(env, projectId, label, threads) {
+  const { makeEl, body } = env;
+  const pRow = makeEl('div');
+  pRow.setAttribute('data-app-action-sidebar-project-row', '');
+  pRow.setAttribute('data-app-action-sidebar-project-id', projectId);
+  pRow.setAttribute('data-app-action-sidebar-project-label', label);
+  const pList = makeEl('div');
+  pList.setAttribute('data-app-action-sidebar-project-list-id', projectId);
+  for (const [id, title, active] of threads) {
+    const r = makeEl('div');
+    r.setAttribute('data-app-action-sidebar-thread-row', '');
+    r.setAttribute('data-app-action-sidebar-thread-id', 'local:' + id);
+    r.setAttribute('data-app-action-sidebar-thread-title', title);
+    if (active) r.setAttribute('data-app-action-sidebar-thread-active', 'true');
+    pList.append(r);
+  }
+  body.append(pRow, pList);
+  return { pRow, pList };
+}
+
+function addDeskSection(env, heading, threads) {
+  const { makeEl, body } = env;
+  const sec = makeEl('div');
+  sec.setAttribute('data-app-action-sidebar-section', '');
+  sec.setAttribute('data-app-action-sidebar-section-heading', heading);
+  sec.setAttribute('aria-label', heading);
+  for (const [id, title] of threads) {
+    const r = makeEl('div');
+    r.setAttribute('data-app-action-sidebar-thread-row', '');
+    r.setAttribute('data-app-action-sidebar-thread-id', 'local:' + id);
+    r.setAttribute('data-app-action-sidebar-thread-title', title);
+    sec.append(r);
+  }
+  body.append(sec);
+  return sec;
+}
+
+function addWebWorkspace(env, workspaceId, label, sessions) {
+  const { makeEl, doc } = env;
+  const sidebar = doc.querySelector('[data-cx-region="sidebar"]');
+  const grp = makeEl('div');
+  grp.setAttribute('data-sidebar-group', workspaceId);
+  if (workspaceId) {
+    const pRow = makeEl('div');
+    pRow.setAttribute('data-row-key', 'workspace:' + workspaceId);
+    pRow.setAttribute('data-workspace-drag-row', workspaceId);
+    const slot = makeEl('span'); slot.append(makeEl('svg'));
+    const txt = makeEl('span');
+    const titleSpan = makeEl('span'); titleSpan.textContent = label;
+    txt.append(titleSpan);
+    pRow.append(slot, txt);
+    grp.append(pRow);
+  }
+  const sWrap = makeEl('div');
+  for (const s of sessions) {
+    const r = makeEl('div');
+    r.setAttribute('data-row-key', 'session:' + s.id);
+    if (s.parent) r.setAttribute('data-thread-parent', s.parent);
+    r.setAttribute('data-thread-depth', s.parent ? '1' : '0');
+    const tSpan = makeEl('span'); tSpan.setAttribute('data-session-title', ''); tSpan.textContent = s.title;
+    r.append(tSpan);
+    sWrap.append(r);
+  }
+  grp.append(sWrap);
+  sidebar.append(grp);
+  return grp;
+}
+
+for (const host of ['injector', 'ext', 'web']) {
+  test(`Blocking 1 + 3-host lifecycle (${host}): strict insertBefore group toggle round-trip, shortcuts, and clean dispose`, () => {
+    const initialTabs = JSON.stringify([
+      { id: 't1', title: 'One' },
+      { id: 't2', title: 'Two' },
+      { id: 't3', title: 'Three' },
+    ]);
+    const env = createStrictEnv({ host, initialStore: { 'ruoyu-horizontal-tabs:v1': initialTabs } });
+    if (host === 'web') {
+      addWebWorkspace(env, 'ws-a', 'Alpha', [{ id: 't1', title: 'One' }, { id: 't3', title: 'Three' }]);
+      addWebWorkspace(env, '', '', [{ id: 't2', title: 'Two' }]);
+      env.setWebSession({ id: 't1', title: 'One', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+    } else {
+      addDeskProject(env, 'proj-a', 'Alpha', [['t1', 'One', true], ['t3', 'Three', false]]);
+      addDeskSection(env, 'Pinned', [['t2', 'Two']]);
+    }
+    const dispose = env.start();
+    try {
+      const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+      const list = bar.querySelector('.rt-list');
+      const prefsEl = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
+      const settingsBtn = bar.querySelector('.rt-settings');
+      const actions = bar.querySelector('.rt-actions');
+      // Settings button sits left of + with outline duck SVG and no visible text.
+      assert.equal(actions.children[0], settingsBtn);
+      assert.ok(actions.children[1].classList.contains('rt-add'));
+      assert.match(settingsBtn.innerHTML, /fill="none"/);
+      assert.match(settingsBtn.innerHTML, /stroke="currentColor"/);
+      assert.equal(settingsBtn.textContent, '');
+      // Default: groupByProject is OFF -> flat [t1, t2, t3] and tabs storage has no project field.
+      eq(list.children.map(c => c.dataset.id), ['t1', 't2', 't3']);
+      const savedBefore = JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1'));
+      assert.ok(savedBefore.every(t => !('project' in t)));
+      // Open panel -> check showAgentIcons visibility (hidden in standalone injector, shown in ext & web).
+      settingsBtn.click();
+      assert.equal(prefsEl.hidden, false);
+      assert.equal(prefsEl.getAttribute('role'), 'dialog');
+      const agentRow = prefsEl.querySelector('#rt-pref-showAgentIcons').parentElement;
+      assert.equal(agentRow.hidden, host === 'injector');
+      // Enable groupByProject (first tab t1 belongs to Alpha -> triggers Blocking 1 path under strict insertBefore!).
+      const groupInput = prefsEl.querySelector('#rt-pref-groupByProject');
+      groupInput.checked = true;
+      groupInput.dispatchEvent({ type: 'change', bubbles: true });
+      assert.equal(list.children.length, 2);
+      assert.ok(list.children[0].classList.contains('rt-proj-group'));
+      assert.equal(list.children[0].querySelector('.rt-proj-name').textContent, 'Alpha');
+      eq(list.children[0].children.slice(1).map(c => c.dataset.id), ['t1', 't3']);
+      assert.equal(list.children[1].dataset.id, 't2');
+      // Close panel with Esc -> returns focus to settingsBtn.
+      prefsEl.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+      assert.equal(prefsEl.hidden, true);
+      assert.ok(env.doc.activeElement === settingsBtn);
+      // ⌘2 follows on-screen Row 1 order (t3, not t2!).
+      env.navCalls.length = 0;
+      env.body.dispatchEvent({ type: 'keydown', key: '2', code: 'Digit2', metaKey: true, bubbles: true });
+      assert.equal(bar.querySelector('.rt-active')?.dataset.id, 't3');
+      if (host === 'web') assert.equal(env.navCalls.at(-1), 't3');
+      // Disabling shortcuts suppresses ⌘1–⌘9 immediately.
+      settingsBtn.click();
+      const scInput = prefsEl.querySelector('#rt-pref-shortcuts');
+      scInput.checked = false;
+      scInput.dispatchEvent({ type: 'change', bubbles: true });
+      prefsEl.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+      env.body.dispatchEvent({ type: 'keydown', key: '1', code: 'Digit1', metaKey: true, bubbles: true });
+      assert.equal(bar.querySelector('.rt-active')?.dataset.id, 't3');
+      // Disabling dragToPopout prevents dragging a tab off the bar from popping out a new window.
+      settingsBtn.click();
+      const popInput = prefsEl.querySelector('#rt-pref-dragToPopout');
+      popInput.checked = false;
+      popInput.dispatchEvent({ type: 'change', bubbles: true });
+      prefsEl.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+      const t2Item = list.children[1];
+      t2Item.setRect({ left: 260, top: 0, width: 100, height: 28 });
+      env.popoutCalls.length = 0;
+      t2Item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 9, clientX: 300, clientY: 14, bubbles: true });
+      t2Item.dispatchEvent({ type: 'pointermove', buttons: 1, pointerId: 9, clientX: 300, clientY: 200, screenX: 300, screenY: 200, bubbles: true });
+      t2Item.dispatchEvent({ type: 'pointerup', pointerId: 9, clientX: 300, clientY: 200, bubbles: true });
+      assert.equal(env.popoutCalls.length, 0);
+      // Toggle groupByProject OFF -> immediately returns to flat [t1, t2, t3] without NotFoundError.
+      settingsBtn.click();
+      groupInput.checked = false;
+      groupInput.dispatchEvent({ type: 'change', bubbles: true });
+      eq(list.children.map(c => c.dataset.id), ['t1', 't2', 't3']);
+      // Toggle back ON once more to verify repeated round-trips.
+      groupInput.checked = true;
+      groupInput.dispatchEvent({ type: 'change', bubbles: true });
+      eq(list.children[0].children.slice(1).map(c => c.dataset.id), ['t1', 't3']);
+    } finally {
+      dispose();
+    }
+    // Dispose removes all owned DOM nodes and cleans up all window/document listeners via AbortSignal.
+    assert.equal(env.doc.querySelector('#ruoyu-chat-tabs'), null);
+    assert.equal(env.doc.querySelector('#ruoyu-chat-tabs-prefs'), null);
+    assert.equal(env.activeListeners, 0);
+  });
+}
+
+test('Blocking 2 (Desktop): same-name projects keep distinct IDs, sidebar sections never become projects, and no stale fiber leak', () => {
+  const initialTabs = JSON.stringify([
+    { id: 't1', title: 'App One' },
+    { id: 't2', title: 'App Two' },
+    { id: 't3', title: 'Pinned Chat' },
+  ]);
+  const env = createStrictEnv({
+    host: 'ext',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': initialTabs,
+      'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    },
+  });
+  // Two distinct projects sharing the exact same display label "app".
+  addDeskProject(env, 'proj-1', 'app', [['t1', 'App One', true]]);
+  addDeskProject(env, 'proj-2', 'app', [['t2', 'App Two', false]]);
+  // A sidebar section with aria-label="Favorites" must NEVER become a project!
+  addDeskSection(env, 'Favorites', [['t3', 'Pinned Chat']]);
+  const dispose = env.start();
   try {
-    const bar = body.children.find(c => c.id === 'ruoyu-chat-tabs');
-    const prefsEl = body.children.find(c => c.id === 'ruoyu-chat-tabs-prefs');
-    const list = bar.querySelector('.rt-list');
-    assert.ok(bar && prefsEl && !bar.hidden);
-    // Default (groupByProject off): Row 1 has 3 flat tabs [t1, t2, t3].
-    eq(list.children.map(c => c.dataset.id), ['t1', 't2', 't3']);
-    const actions = bar.querySelector('.rt-actions');
-    assert.equal(actions.children.length, 2);
-    const [settingsBtn, addBtn] = actions.children;
-    // Settings button sits immediately to the left of "+" button.
-    assert.ok(settingsBtn.classList.contains('rt-settings'));
-    assert.ok(addBtn.classList.contains('rt-add'));
-    // Outline duck SVG using currentColor, no visible text, has aria-label & title.
-    assert.match(settingsBtn.innerHTML, /fill="none"/);
-    assert.match(settingsBtn.innerHTML, /stroke="currentColor"/);
-    assert.equal(settingsBtn.textContent, '');
-    assert.equal(settingsBtn.getAttribute('aria-label'), 'Tab bar settings');
-    assert.equal(settingsBtn.title, 'Tab bar settings');
-    assert.equal(prefsEl.hidden, true);
-    assert.equal(prefsEl.getAttribute('role'), null);
-    // Open settings panel: role="dialog", aria-expanded="true", focus moves to first switch.
-    settingsBtn.dispatch('click');
-    assert.equal(prefsEl.hidden, false);
-    assert.equal(prefsEl.getAttribute('role'), 'dialog');
-    assert.equal(settingsBtn.getAttribute('aria-expanded'), 'true');
-    const groupInput = prefsEl.querySelector('#rt-pref-groupByProject');
-    assert.ok(doc.activeElement === groupInput);
-    // Toggle groupByProject ON -> Row 1 shows [alpha(t1, t3), t2], tabs storage order unchanged.
-    groupInput.checked = true;
-    groupInput.dispatch('change');
-    assert.equal(list.children.length, 2);
-    const projWrap = list.children[0];
-    assert.ok(projWrap.classList.contains('rt-proj-group'));
-    assert.equal(projWrap.querySelector('.rt-proj-name').textContent, 'alpha');
-    eq(projWrap.children.slice(1).map(c => c.dataset.id), ['t1', 't3']);
-    assert.equal(list.children[1].dataset.id, 't2');
-    // Click project header -> collapses group and shows count (2).
-    bar.dispatch('click', { target: projWrap.querySelector('.rt-proj-head') });
-    assert.ok(projWrap.classList.contains('rt-proj-collapsed'));
-    assert.equal(projWrap.querySelector('.rt-proj-count').textContent, '2');
-    assert.equal(projWrap.children.length, 1);
-    // Toggle groupByProject OFF -> immediately returns to flat [t1, t2, t3].
-    groupInput.checked = false;
-    groupInput.dispatch('change');
-    eq(list.children.map(c => c.dataset.id), ['t1', 't2', 't3']);
-    // Change language -> updates labels immediately and persists prefs.
-    const langSel = prefsEl.querySelector('#rt-pref-language');
-    langSel.value = 'zh-CN';
-    langSel.dispatch('change');
-    assert.equal(settingsBtn.getAttribute('aria-label'), '标签栏设置');
-    const saved = JSON.parse(store.get('ruoyu-horizontal-tabs:v1:prefs'));
-    assert.equal(saved.groupByProject, false);
-    assert.equal(saved.language, 'zh-CN');
-    // Press Esc -> closes panel, removes role="dialog", returns focus to settings button.
-    prefsEl.dispatch('keydown', { key: 'Escape' });
-    assert.equal(prefsEl.hidden, true);
-    assert.equal(prefsEl.getAttribute('role'), null);
-    assert.equal(settingsBtn.getAttribute('aria-expanded'), 'false');
-    assert.ok(doc.activeElement === settingsBtn);
-    // Open again, then click outside -> closes panel and returns focus when clicking non-interactive space.
-    settingsBtn.dispatch('click');
-    assert.equal(prefsEl.hidden, false);
-    doc.dispatch('pointerdown', { target: body });
-    assert.equal(prefsEl.hidden, true);
-    assert.ok(doc.activeElement === settingsBtn);
+    const list = env.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    // Two separate project groups (proj-1 and proj-2) + 1 ungrouped tab (t3).
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0].dataset.project, 'proj-1');
+    assert.equal(list.children[1].dataset.project, 'proj-2');
+    assert.ok(list.children[2].classList.contains('rt-item'));
+    assert.equal(list.children[2].dataset.id, 't3');
   } finally {
     dispose();
+  }
+});
+
+test('Blocking 3 & 4 (Web): custom sections ignored, moving out of workspace ungroups, and collapsing project preserves Row 2 with keyboard nav', () => {
+  const initialTabs = JSON.stringify([
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Child', parent: 'p1' },
+    { id: 'x1', title: 'Custom Section Thread' },
+  ]);
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': initialTabs,
+      'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  const wsGrp = addWebWorkspace(env, 'ws-alpha', 'Alpha', [
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Child', parent: 'p1' },
+  ]);
+  // Custom section (like PinnedSection.tsx) carries role="group" + aria-label, outside [data-sidebar-group].
+  const sidebar = env.doc.querySelector('[data-cx-region="sidebar"]');
+  const customSec = env.makeEl('div');
+  customSec.setAttribute('role', 'group');
+  customSec.setAttribute('aria-label', 'My Custom Section');
+  customSec.setAttribute('data-sidebar-custom-section', 'sec-1');
+  const xRow = env.makeEl('div');
+  xRow.setAttribute('data-row-key', 'session:x1');
+  const xTitle = env.makeEl('span'); xTitle.setAttribute('data-session-title', ''); xTitle.textContent = 'Custom Section Thread';
+  xRow.append(xTitle);
+  customSec.append(xRow);
+  sidebar.append(customSec);
+  env.setWebSession({ id: 's1', title: 'Child', workspaceId: 'ws-alpha', cwd: '/alpha', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const list = bar.querySelector('.rt-list');
+    const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    // x1 in custom section stays ungrouped; p1 is in Alpha; Row 2 shows s1.
+    assert.equal(list.children.length, 2);
+    assert.equal(list.children[0].dataset.project, 'ws-alpha');
+    assert.equal(list.children[1].dataset.id, 'x1');
+    assert.equal(subBar.hidden, false);
+    // Blocking 4: collapse Alpha while child s1 is active -> Row 2 MUST remain visible!
+    const projHead = list.children[0].querySelector('.rt-proj-head');
+    projHead.click();
+    assert.ok(list.children[0].classList.contains('rt-proj-collapsed'));
+    assert.equal(subBar.hidden, false);
+    // Keyboard ArrowUp from Row 2 focuses collapsed project header; ArrowDown returns to Row 2!
+    const subOpen = subBar.querySelector('.rt-open');
+    subOpen.focus();
+    subOpen.dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
+    assert.ok(env.doc.activeElement === projHead);
+    projHead.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    assert.ok(env.doc.activeElement === subOpen);
+    // Blocking 3: move p1 out of workspace (workspaceId: null with cwd, and removed from ws-alpha DOM) -> ungroups!
+    wsGrp.remove();
+    addWebWorkspace(env, '', '', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]);
+    env.setWebSession({ id: 'p1', title: 'Parent', workspaceId: null, cwd: '/alpha', isBlank: false, isRemote: false, running: false });
+    // Trigger refresh by toggling groupByProject off/on (or webRefresh via session change -> call switch)
+    const prefsEl = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
+    const grpIn = prefsEl.querySelector('#rt-pref-groupByProject');
+    grpIn.checked = false; grpIn.dispatchEvent({ type: 'change', bubbles: true });
+    grpIn.checked = true; grpIn.dispatchEvent({ type: 'change', bubbles: true });
+    // Neither p1 nor x1 is inside any .rt-proj-group now!
+    assert.equal(list.querySelector('.rt-proj-group'), null);
+    eq(list.children.map(c => c.dataset.id), ['p1', 'x1']);
+  } finally {
+    dispose();
+  }
+});
+
+test('Should-fix 2, 3, 4: visible close-next order, sandwiched ungrouped drag, disabled outside click, focusout close, and SecurityError storage fallback', () => {
+  // 1. Storage SecurityError degrades gracefully to defaults without throwing.
+  const secEnv = createStrictEnv({ host: 'injector', throwStorage: true });
+  const secDispose = secEnv.start();
+  try {
+    assert.ok(secEnv.doc.querySelector('#ruoyu-chat-tabs'));
+  } finally {
+    secDispose();
+  }
+  // 2. Sandwiched ungrouped tab drag + visible close-next + focus management.
+  const initialTabs = JSON.stringify([
+    { id: 'a1', title: 'A1' },
+    { id: 'u1', title: 'Solo' },
+    { id: 'a2', title: 'A2' },
+    { id: 'b1', title: 'B1' },
+  ]);
+  const env = createStrictEnv({
+    host: 'ext',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': initialTabs,
+      'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    },
+  });
+  addDeskProject(env, 'pa', 'Alpha', [['a1', 'A1', true], ['a2', 'A2', false]]);
+  addDeskProject(env, 'pb', 'Beta', [['b1', 'B1', false]]);
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const list = bar.querySelector('.rt-list');
+    const prefsEl = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
+    const settingsBtn = bar.querySelector('.rt-settings');
+    // Screen Row 1: [Alpha(a1, a2), u1, Beta(b1)].
+    assert.equal(list.children.length, 3);
+    assert.equal(list.children[0].dataset.project, 'pa');
+    assert.equal(list.children[1].dataset.id, 'u1');
+    assert.equal(list.children[2].dataset.project, 'pb');
+    // Give blocks realistic horizontal geometry and drag sandwiched u1 left past Alpha!
+    list.children[0].setRect({ left: 0, width: 240 });
+    list.children[1].setRect({ left: 244, width: 100 });
+    list.children[2].setRect({ left: 348, width: 140 });
+    const u1Item = list.children[1];
+    u1Item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 290, clientY: 14, bubbles: true });
+    u1Item.dispatchEvent({ type: 'pointermove', buttons: 1, pointerId: 1, clientX: 40, clientY: 14, screenX: 40, screenY: 14, bubbles: true });
+    u1Item.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 40, clientY: 14, bubbles: true });
+    // u1 moved before Alpha!
+    assert.equal(list.children[0].dataset.id, 'u1');
+    assert.equal(list.children[1].dataset.project, 'pa');
+    // Now click a1 to make it active, then close a1 -> next active must be a2 (visible neighbour), not Beta!
+    const a1Item = list.children[1].children[1];
+    a1Item.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 2, clientX: 150, clientY: 14, bubbles: true });
+    a1Item.dispatchEvent({ type: 'pointerup', pointerId: 2, clientX: 150, clientY: 14, bubbles: true });
+    a1Item.querySelector('.rt-close').click();
+    assert.equal(bar.querySelector('.rt-active')?.dataset.id, 'a2');
+    // Should-fix 3a: clicking a disabled external button closes prefsEl and restores focus to settingsBtn.
+    const disabledExtBtn = env.makeEl('button');
+    disabledExtBtn.disabled = true;
+    env.body.append(disabledExtBtn);
+    settingsBtn.click();
+    assert.equal(prefsEl.hidden, false);
+    disabledExtBtn.dispatchEvent({ type: 'pointerdown', bubbles: true });
+    assert.equal(prefsEl.hidden, true);
+    assert.ok(env.doc.activeElement === settingsBtn);
+    // Should-fix 3b: host moving focus outside prefsEl closes it via focusout so Escape is no longer intercepted.
+    const hostInput = env.makeEl('input');
+    env.body.append(hostInput);
+    settingsBtn.click();
+    assert.equal(prefsEl.hidden, false);
+    hostInput.focus();
+    assert.equal(prefsEl.hidden, true);
+    const escEv = { type: 'keydown', key: 'Escape', bubbles: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    hostInput.dispatchEvent(escEv);
+    assert.equal(escEv.defaultPrevented, false);
+  } finally {
+    dispose();
+  }
+});
+
+test('CSS covers settings panel, project groups, and web media queries for reduced-transparency & contrast', () => {
+  const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
+  const webCss = readFileSync(new URL('src/tabs-web.css', root), 'utf8');
+  for (const sel of [
+    '#ruoyu-chat-tabs-prefs', '--rt-prefs-bg', '--rt-prefs-blur', '.rt-settings', '.rt-actions',
+    '.rt-prefs-group', '.rt-prefs-row', '.rt-switch', '.rt-select', '.rt-proj-group', '.rt-proj-head',
+    '.rt-proj-meta', 'prefers-reduced-motion:reduce', 'prefers-reduced-transparency:reduce', 'prefers-contrast:more',
+  ]) {
+    assert.ok(css.includes(sel), `tabs.css missing ${sel}`);
+  }
+  for (const sel of ['#ruoyu-chat-tabs-prefs', '--rt-prefs-bg', '--rt-prefs-blur', 'prefers-reduced-transparency:reduce', 'prefers-contrast:more']) {
+    assert.ok(webCss.includes(sel), `tabs-web.css missing ${sel}`);
   }
 });

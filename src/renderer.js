@@ -13,7 +13,10 @@
   window.__ruoyuTabs?.dispose();
   // Only the main window gets a tab bar; overlays and windows opened on a single route do not.
   if (!web && new URL(location.href).searchParams.has('initialRoute')) return;
-  const store = localStorage;
+  // Safe localStorage access: never touched before phoneGate() and degrades cleanly on SecurityError.
+  function safeStore() { try { return window.localStorage; } catch { return null; } }
+  function readStore(k) { try { return safeStore()?.getItem(k) ?? null; } catch { return null; } }
+  function writeStore(k, v) { try { safeStore()?.setItem(k, v); } catch {} }
   // A tab popped out into its own window (CodexHost Web only) shows just that thread: no tab bar
   // and no sidebar. The flag survives reloads of that window through sessionStorage.
   const WINDOW_FLAG = 'cxTabsWindow';
@@ -522,7 +525,7 @@
     const units = plan.units.slice(), [moved] = units.splice(plan.from, 1); units.splice(to, 0, moved);
     const groups = groupsOf(arrange(tabs, lineage), lineage);
     if (plan.kind === 'group') {
-      const order = [...new Set([...units.map(u => rootOf(u[0], lineage)), ...groups.keys()])];
+      const order = [...new Set([...units.flatMap(u => u.map(id => rootOf(id, lineage))), ...groups.keys()])];
       return order.flatMap(r => groups.get(r) || []);
     }
     if (plan.kind === 'subset') {
@@ -616,92 +619,36 @@
     } catch {}
     return out;
   }
-  // Sidebar sections that are organizational views rather than real projects.
-  const IGNORED_SECTIONS = new Set([
-    'recent', 'pinned', 'threads', 'chats', 'group chats', 'groups', 'archived', 'drafts',
-    'all', 'today', 'yesterday', 'previous 7 days', 'previous 30 days', 'automations', 'skills',
-    '最近', '置顶', '置頂', '对话', '對話', '群聊', '归档', '歸檔', '全部', '草稿', '今天', '昨天',
-    'ピン留め', '最近のスレッド', '최근', '고정됨', 'épinglé', 'récent', 'angeheftet', 'zuletzt',
-  ]);
-  function normalizeProject(rawKey, rawName) {
-    let pKey = typeof rawKey === 'string' ? rawKey.trim() : '';
-    let pName = typeof rawName === 'string' ? rawName.trim() : '';
-    if (pKey && /[\\/]/.test(pKey)) {
-      const cleaned = pKey.replace(/[\\/]+$/, '');
-      if (cleaned) pKey = cleaned;
-      if (!pName) {
-        const seg = cleaned.split(/[\\/]/).filter(Boolean).pop() || '';
-        pName = seg;
-      }
-    }
-    if (!pName && pKey && !/^[\\/]+$/.test(pKey)) pName = pKey;
-    if (!pName) return null;
-    pName = pName.replace(/\s+/g, ' ').slice(0, 120);
-    if (!pName || IGNORED_SECTIONS.has(pName.toLowerCase())) return null;
-    if (!pKey) pKey = pName.toLowerCase();
-    pKey = pKey.slice(0, 300);
-    return { key: pKey, name: pName };
+  function basenameOfPath(p) {
+    if (typeof p !== 'string') return '';
+    const cleaned = p.trim().replace(/[\\/]+$/, '');
+    if (!cleaned || !/[\\/]/.test(cleaned)) return '';
+    return (cleaned.split(/[\\/]/).filter(Boolean).pop() || '').replace(/\s+/g, ' ').slice(0, 120);
   }
-  function isPathLike(s) {
-    return typeof s === 'string' && s.trim().length > 1 && /[\\/]/.test(s) && !/^[\\/]+$/.test(s.trim());
+  // Resolve a CodexHost Web active session's workspace membership:
+  // returns { key, name } when workspaceId is a non-empty string with a known label (or cwd basename),
+  // null when workspaceId === null (explicitly no project), or undefined when unknown/blank.
+  function projectFromWebSession(session, workspaceNames) {
+    if (!session || session.isBlank || !isThread(session.id)) return undefined;
+    if (session.workspaceId === null) return null;
+    if (typeof session.workspaceId !== 'string' || !session.workspaceId.trim()) return undefined;
+    const wid = session.workspaceId.trim().slice(0, 300);
+    const name = (workspaceNames?.get(wid) || basenameOfPath(session.cwd) || '').trim().slice(0, 120);
+    return name ? { key: wid, name } : undefined;
   }
-  // Extract project { key, name } from a React fiber prop/context object or Web extension node.
-  // When `expectedId` is set (reading from a page-level fiber while the sidebar is hidden), only
-  // accept objects that either match `expectedId` or carry unambiguous workspace/cwd fields.
-  function projectFromProps(obj, expectedId = '') {
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
-    const readNested = v => {
-      if (!v) return null;
-      if (typeof v === 'string') return isPathLike(v) ? normalizeProject(v, '') : normalizeProject('', v);
-      if (typeof v !== 'object' || Array.isArray(v)) return null;
-      const pPath = [v.cwd, v.path, v.root, v.rootPath, v.workspaceRoot, v.workspacePath, v.directory].find(isPathLike) || '';
-      const pName = [v.name, v.displayName, v.label, v.title].find(x => typeof x === 'string' && x.trim()) || '';
-      const pId = [v.id, v.workspaceId, v.projectId, v.key].find(x => typeof x === 'string' && x.trim()) || '';
-      if (!pPath && !pName) return null;
-      return normalizeProject(pPath || pId || pName, pName);
-    };
-    const readDirect = o => {
-      if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
-      const pPath = [o.cwd, o.workspaceRoot, o.workspacePath, o.projectPath, o.rootPath, o.repoRoot, o.workingDirectory].find(isPathLike) || '';
-      const pName = [o.projectName, o.workspaceName, o.folderName, o.repoName].find(x => typeof x === 'string' && x.trim()) || '';
-      const pId = [o.projectId, o.workspaceId, o.folderId].find(x => typeof x === 'string' && x.trim()) || '';
-      if (pPath || pName) return normalizeProject(pPath || pId || pName, pName);
-      for (const k of ['workspace', 'project', 'activeWorkspace', 'currentWorkspace', 'folder']) {
-        const res = readNested(o[k]);
-        if (res) return res;
-      }
-      return null;
-    };
-    const matchesId = o => {
-      if (!expectedId || !o || typeof o !== 'object') return false;
-      for (const k of ['id', 'threadId', 'conversationId', 'sessionId']) {
-        const v = o[k];
-        if (typeof v === 'string' && (v === expectedId || v === 'local:' + expectedId)) return true;
-      }
-      return false;
-    };
-    for (const k of ['thread', 'conversation', 'session', 'activeThread', 'currentThread', 'item']) {
-      const sub = obj[k];
-      if (sub && typeof sub === 'object' && (!expectedId || matchesId(sub))) {
-        const res = readDirect(sub);
-        if (res) return res;
+  // Visual tab order used when choosing the neighbour after closing the active tab:
+  // follows visible Row 1 heads (grouped when enabled) with Row 2 subthreads under their root,
+  // followed by any collapsed-project entries so pickNext stays predictable.
+  function visibleOrder(row1Heads, allEntries) {
+    const out = [], seen = new Set();
+    for (const h of row1Heads) {
+      if (!seen.has(h.id)) { seen.add(h.id); out.push(h.id); }
+      for (const e of allEntries) {
+        if (!e.head && e.root === h.root && !seen.has(e.id)) { seen.add(e.id); out.push(e.id); }
       }
     }
-    if (!expectedId || matchesId(obj)) {
-      const res = readDirect(obj);
-      if (res) return res;
-    }
-    // Page-level workspace/cwd context providers do not carry a thread id, only unambiguous workspace fields.
-    if (expectedId) {
-      const pPath = [obj.cwd, obj.workspaceRoot, obj.workspacePath, obj.projectRoot, obj.rootPath].find(isPathLike) || '';
-      const pName = [obj.projectName, obj.workspaceName].find(x => typeof x === 'string' && x.trim()) || '';
-      if (pPath || pName) return normalizeProject(pPath || obj.workspaceId || obj.projectId || pName, pName);
-      for (const k of ['activeWorkspace', 'currentWorkspace']) {
-        const res = readNested(obj[k]);
-        if (res) return res;
-      }
-    }
-    return null;
+    for (const e of allEntries) if (!seen.has(e.id)) { seen.add(e.id); out.push(e.id); }
+    return out;
   }
   // Group Row 1 main tabs by project in first-appearance order without mutating `tabs`.
   // Tabs without a known project (including drafts and group chats) remain ungrouped.
@@ -741,13 +688,11 @@
     }
     return { blocks, visibleHeads };
   }
-  // Saved tabs: id, title, and the agent, parent and project when known.
-  function stored({ id, title, agent, parent, project }) {
+  // Saved tabs: id, title, and the agent and parent when known (never stores project).
+  function stored({ id, title, agent, parent }) {
     const t = { id, title };
     if (agent) t.agent = agent;
     if (isThread(id) && isThread(parent) && parent !== id) t.parent = parent;
-    const p = isThread(id) && project && typeof project === 'object' ? normalizeProject(project.key, project.name) : null;
-    if (p) t.project = p;
     return t;
   }
   function valid(t) { return t && typeof t.id === 'string' && ID.test(t.id) && typeof t.title === 'string' && (t.agent === undefined || AGENT.test(t.agent)); }
@@ -782,12 +727,11 @@
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
     dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent,
-    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, normalizeProject, projectFromProps, groupHeadsByProject };
+    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, basenameOfPath, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
   const OLD_UNTITLED = new Set(['未命名对话']);
   const prefsKey = key + ':prefs', projKey = key + ':projects';
-  function readStore(k) { try { return store.getItem(k); } catch { return null; } }
   let prefs = parsePrefs(readStore(prefsKey)), savedPrefs = '';
   const collapsedProjects = restoreCollapsedProjects(readStore(projKey));
   let savedProjects = '';
@@ -815,11 +759,10 @@
   // Subthread groups: lineage (thread -> parent), what the sidebar taught us this session, which
   // groups are expanded (saved per main thread; absent means collapsed), custom Row 2 drag order
   // per main thread, stable first-seen discovery sequence, and what the bar shows.
-  const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), learnedProject = new Map(), sideSeen = new Map(), firstSeen = new Map();
+  const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), learnedProject = new Map(), projectNames = new Map(), sideSeen = new Map(), firstSeen = new Map();
   const expanded = restoreGroups(readStore(groupKey));
   let subOrder = restoreSubOrder(readStore(subOrderKey));
   let lineage = lineageFrom(new Map(), null, tabs, learned), discovered = [], viewTabs = tabs, entries = [], visibleHeads = [], projectBlocks = null, subRoot = '';
-  for (const tab of tabs) if (tab.project) learnedProject.set(tab.id, tab.project);
   const tabById = id => viewTabs.find(t => t.id === id) || tabs.find(t => t.id === id) || null;
   function syncView() { viewTabs = withDiscovered(tabs, lineage, discovered, subOrder); }
   function blocked(id) { return !!id && (suppressed.has(id) || (suppressed.size > 0 && suppressed.has(rootOf(id, lineage)))); }
@@ -881,7 +824,7 @@
   const agentAttr = 'data-codexhost-sidebar-agent-icon', iconKey = key + ':agent-icons';
   const iconChecked = new Set(), iconParsed = new Map();
   let icons = {};
-  try { icons = JSON.parse(store.getItem(iconKey) || '{}') || {}; } catch {}
+  try { icons = JSON.parse(readStore(iconKey) || '{}') || {}; } catch {}
   function agentOf(row) {
     const span = row?.querySelector(`[${agentAttr}]`); const kind = span?.getAttribute(agentAttr) || '';
     if (!/^[\w-]{1,40}$/.test(kind)) return '';
@@ -891,7 +834,7 @@
       const html = span.outerHTML;
       if (icons[kind] !== html && html.length < 200000 && !/<script|\son\w+=/i.test(html)) {
         icons[kind] = html; iconParsed.delete(kind);
-        try { store.setItem(iconKey, JSON.stringify(icons)); } catch {}
+        writeStore(iconKey, JSON.stringify(icons));
       }
     }
     return kind;
@@ -969,175 +912,109 @@
     span.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2" stroke="currentColor" stroke-width="1.3"/><circle cx="10.8" cy="6.6" r="1.9" stroke="currentColor" stroke-width="1.3"/><path d="M2.2 12.6c.4-2 1.7-3.1 3.3-3.1s2.9 1.1 3.3 3.1M9.4 12.6c.3-1.4 1.2-2.2 2.4-2.2 1.1 0 1.9.8 2.2 2.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
     return span;
   }
-  // Read a thread's project from page DOM or React fiber (never touches SQLite or ~/.codex).
-  function projectFromFiber(el, expectedId = '', maxHops = 30) {
-    if (!el) return null;
+  // Project membership is read ONLY when groupByProject is on, using verified page selectors/APIs
+  // (never SQLite or ~/.codex). Returns: { key, name } = in project, null = explicitly ungrouped,
+  // undefined = no project info on this row/source (keep any previously learned project).
+  const DESK_PROJ_LIST = 'data-app-action-sidebar-project-list-id';
+  const DESK_PROJ_ROW = 'data-app-action-sidebar-project-row';
+  const DESK_PROJ_ID = 'data-app-action-sidebar-project-id';
+  const DESK_PROJ_LABEL = 'data-app-action-sidebar-project-label';
+  function deskProjectLabels() {
+    const map = new Map();
+    for (const el of document.querySelectorAll(`[${DESK_PROJ_ROW}]`)) {
+      const pid = (el.getAttribute(DESK_PROJ_ID) || '').trim().slice(0, 300);
+      const label = (el.getAttribute(DESK_PROJ_LABEL) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+      if (pid && label) { map.set(pid, label); projectNames.set(pid, label); }
+    }
+    return map;
+  }
+  function deskArchiveGroupLabel(listEl, pid) {
     try {
-      const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
-      let f = fiberKey ? el[fiberKey] : null;
-      for (let i = 0; f && i < maxHops; i++, f = f.return) {
-        const res = projectFromProps(f.memoizedProps?.value, expectedId)
-          || projectFromProps(f.memoizedProps, expectedId);
-        if (res) return res;
+      const fk = Object.keys(listEl).find(k => k.startsWith('__reactFiber$'));
+      let f = fk ? listEl[fk] : null;
+      for (let i = 0; f && i < 15; i++, f = f.return) {
+        const ag = f.memoizedProps?.archiveGroup;
+        if (ag?.kind === 'codex-project' && ag.id === pid && typeof ag.label === 'string' && ag.label.trim()) {
+          return ag.label.trim().replace(/\s+/g, ' ').slice(0, 120);
+        }
       }
     } catch {}
-    return null;
+    return '';
   }
-  const PROJ_KEY_ATTRS = ['data-workspace-path', 'data-workspace-root', 'data-cwd', 'data-project-path', 'data-workspace-id', 'data-project-id', 'data-sidebar-project', 'data-sidebar-workspace'];
-  const PROJ_NAME_ATTRS = ['data-project-name', 'data-workspace-name', 'data-sidebar-project-name', 'data-sidebar-workspace-name', 'data-sidebar-section'];
-  function projectFromAttrs(el, stopEl) {
-    for (let cur = el, hops = 0; cur && cur !== stopEl && cur !== document.body && hops < 10; cur = cur.parentElement, hops++) {
-      let pKey = '', pName = '';
-      for (const a of PROJ_KEY_ATTRS) { const v = cur.getAttribute?.(a); if (v) { pKey = v; break; } }
-      for (const a of PROJ_NAME_ATTRS) { const v = cur.getAttribute?.(a); if (v) { pName = v; break; } }
-      if (pKey || pName) {
-        const res = normalizeProject(pKey, pName);
-        if (res) return res;
-      }
+  function projectFromDeskRow(el, labelsMap) {
+    const listEl = el?.closest?.(`[${DESK_PROJ_LIST}]`);
+    if (!listEl) return undefined;
+    const pid = (listEl.getAttribute(DESK_PROJ_LIST) || '').trim().slice(0, 300);
+    if (!pid) return undefined;
+    const name = labelsMap.get(pid) || projectNames.get(pid) || deskArchiveGroupLabel(listEl, pid);
+    if (!name) return undefined;
+    projectNames.set(pid, name);
+    return { key: pid, name };
+  }
+  function webWorkspaceLabel(pRow) {
+    if (!pRow) return '';
+    for (const child of pRow.children) {
+      if (child.hasAttribute?.('data-project-activity')) continue;
+      if (child.querySelector?.('button, svg')) continue;
+      const first = child.firstElementChild;
+      const text = (first ? first.textContent : child.textContent || '').trim();
+      if (text) return text.replace(/\s+/g, ' ').slice(0, 120);
     }
-    return null;
+    return '';
   }
-  function headerTextOf(el) {
-    if (!el) return '';
-    const explicit = el.querySelector?.('[data-project-title], [data-workspace-title], [data-folder-title], [title]');
-    const raw = explicit?.getAttribute?.('title') || explicit?.textContent || el.getAttribute?.('aria-label') || el.textContent || '';
-    return raw.trim().replace(/\s+\d+$/, '');
-  }
-  function projectFromDeskRow(el) {
-    if (!el) return null;
-    const sidebar = el.closest('aside, nav, [data-app-shell-sidebar]') || document.body;
-    const byAttr = projectFromAttrs(el, sidebar);
-    if (byAttr) return byAttr;
-    const byFiber = projectFromFiber(el, '', 25);
-    if (byFiber) return byFiber;
-    // Fallback: collapsible project section header in the sidebar DOM above this row.
-    const rowTitle = el.getAttribute(attr + 'title') || '';
-    for (let cur = el.parentElement, hops = 0; cur && cur !== sidebar && hops < 8; cur = cur.parentElement, hops++) {
-      const aria = cur.getAttribute?.('aria-label');
-      if (aria && aria !== rowTitle && !cur.matches?.(`[${attr}row]`)) {
-        const res = normalizeProject('', aria);
-        if (res) return res;
-      }
-      const labelled = cur.getAttribute?.('aria-labelledby');
-      if (labelled) {
-        const lbl = document.getElementById(labelled);
-        const res = normalizeProject('', headerTextOf(lbl));
-        if (res) return res;
-      }
-      const prev = cur.previousElementSibling;
-      if (prev && !prev.matches?.(`[${attr}row]`) && !prev.querySelector?.(`[${attr}row]`)) {
-        const toggle = prev.matches?.('button, [role="button"], h2, h3, h4, header') ? prev
-          : prev.querySelector?.('button[aria-expanded], [role="button"][aria-expanded], h2, h3, h4');
-        if (toggle) {
-          const res = normalizeProject('', headerTextOf(toggle));
-          if (res) return res;
-        }
-      }
+  function webWorkspaceLabels() {
+    const map = new Map();
+    for (const el of document.querySelectorAll('[data-cx-region="sidebar"] [data-workspace-drag-row]')) {
+      const wid = (el.getAttribute('data-workspace-drag-row') || '').trim().slice(0, 300);
+      if (!wid) continue;
+      const name = webWorkspaceLabel(el);
+      if (name) { map.set(wid, name); projectNames.set(wid, name); }
     }
-    return null;
-  }
-  // When the Codex desktop sidebar is hidden, walk React fibers on the active page (same pattern as pagePath).
-  function projectFromPage(activeId) {
-    if (!activeId || isGroup(activeId)) return null;
-    const roots = [
-      ...document.querySelectorAll('[data-app-shell-active-page="true"]'),
-      ...document.querySelectorAll('[data-app-shell-main-surface], main'),
-    ];
-    for (const el of roots) {
-      if (!visible(el)) continue;
-      const res = projectFromFiber(el, activeId, 200);
-      if (res) return res;
+    for (const grp of document.querySelectorAll('[data-cx-region="sidebar"] [data-sidebar-group]')) {
+      const wid = (grp.getAttribute('data-sidebar-group') || '').trim().slice(0, 300);
+      if (!wid || map.has(wid)) continue;
+      const pRow = grp.querySelector(`[data-row-key="workspace:${wid.replace(/["\\]/g, '\\$&')}"]`);
+      const name = webWorkspaceLabel(pRow);
+      if (name) { map.set(wid, name); projectNames.set(wid, name); }
     }
-    return null;
+    return map;
   }
-  const WEB_PROJ_KEY = /^(?:workspace|project|folder|cwd):/;
-  function projectFromWebRow(el, rowKey) {
-    if (!el || !rowKey?.startsWith('session:')) return null;
-    const sidebar = el.closest('[data-cx-region="sidebar"]') || document.body;
-    const byAttr = projectFromAttrs(el, sidebar);
-    if (byAttr) return byAttr;
-    // 1. Ancestor group container inside the sidebar.
-    for (let cur = el.parentElement, hops = 0; cur && cur !== sidebar && hops < 8; cur = cur.parentElement, hops++) {
-      const ck = cur.getAttribute?.('data-row-key') || '';
-      if (WEB_PROJ_KEY.test(ck)) {
-        const res = normalizeProject(ck.replace(WEB_PROJ_KEY, ''), headerTextOf(cur.firstElementChild));
-        if (res) return res;
-      }
-      const aria = cur.getAttribute?.('aria-label');
-      if (aria) {
-        const res = normalizeProject('', aria);
-        if (res) return res;
-      }
-      const labelled = cur.getAttribute?.('aria-labelledby');
-      if (labelled) {
-        const res = normalizeProject('', headerTextOf(document.getElementById(labelled)));
-        if (res) return res;
-      }
-      const prev = cur.previousElementSibling;
-      if (prev && !prev.matches?.('[data-row-key^="session:"], [data-row-key^="recent:"]') && !prev.querySelector?.('[data-row-key^="session:"]')) {
-        const pk = prev.getAttribute?.('data-row-key') || '';
-        const toggle = WEB_PROJ_KEY.test(pk) ? prev
-          : prev.matches?.('[data-workspace-header], [data-project-header], button[aria-expanded], [role="button"][aria-expanded]') ? prev
-          : prev.querySelector?.('[data-workspace-header], [data-project-header], [data-workspace-title], [data-project-title], button[aria-expanded]');
-        if (toggle) {
-          const res = normalizeProject(WEB_PROJ_KEY.test(pk) ? pk.replace(WEB_PROJ_KEY, '') : '', headerTextOf(toggle));
-          if (res) return res;
-        }
-      }
-    }
-    // 2. Flat/virtualized list: scan preceding siblings for a workspace/project header row.
-    for (let sib = el.previousElementSibling, steps = 0; sib && steps < 200; sib = sib.previousElementSibling, steps++) {
-      const sk = sib.getAttribute?.('data-row-key') || '';
-      if (sk.startsWith('session:')) continue;
-      if (sk.startsWith('recent:') || sk.startsWith('pinned:') || sk.startsWith('group:')) break;
-      if (WEB_PROJ_KEY.test(sk)) {
-        const res = normalizeProject(sk.replace(WEB_PROJ_KEY, ''), headerTextOf(sib));
-        if (res) return res;
-        break;
-      }
-      if (sib.hasAttribute?.('data-workspace-header') || sib.hasAttribute?.('data-project-header') || sib.querySelector?.('[data-workspace-title], [data-project-title]')) {
-        const res = normalizeProject(sib.getAttribute?.('data-workspace-path') || sib.getAttribute?.('data-workspace-id') || '', headerTextOf(sib));
-        if (res) return res;
-        break;
-      }
-    }
-    return projectFromFiber(el, '', 25);
+  // CodexHost Web: real workspace groups are <div data-sidebar-group="<workspaceId>">, the ungrouped
+  // bucket is <div data-sidebar-group=""> (UNGROUPED_KEY), and Pinned / Custom Sections sit outside
+  // [data-sidebar-group] so their session rows return undefined (never misread as a project).
+  function projectFromWebRow(el, rowKey, wsLabels) {
+    if (!el || !rowKey?.startsWith('session:')) return undefined;
+    const grp = el.closest?.('[data-sidebar-group]');
+    if (!grp) return undefined;
+    const wid = (grp.getAttribute('data-sidebar-group') || '').trim().slice(0, 300);
+    if (!wid) return null; // explicit ungrouped bucket (data-sidebar-group="")
+    const name = wsLabels.get(wid) || projectNames.get(wid) || '';
+    return name ? { key: wid, name } : undefined;
   }
-  function projectFromWebApi(id, session) {
-    if (!isThread(id)) return null;
-    const tn = tree?.nodes?.[id];
-    const fromTree = tn ? projectFromProps(tn, id) : null;
-    if (fromTree) return fromTree;
-    const wid = tn?.workspaceId || tn?.projectId || '';
-    if (wid) {
-      const wObj = tree?.workspaces?.[wid] || tree?.projects?.[wid];
-      const fromMap = wObj ? projectFromProps(wObj, '') : null;
-      if (fromMap) return fromMap;
-    }
-    if (session?.id === id) return projectFromProps(session, id);
-    return null;
-  }
-  function recordProject(id, proj) {
-    if (!isThread(id) || !proj) return;
-    learnedProject.set(id, proj);
+  function applyProjectState(id, state) {
+    if (!isThread(id) || state === undefined) return;
+    if (state === null) learnedProject.delete(id);
+    else learnedProject.set(id, state);
   }
   function projectOf(id) {
     if (!isThread(id)) return null;
     const tab = tabById(id);
     if (tab?.draft) return null;
-    return learnedProject.get(id) || tab?.project || null;
+    const p = learnedProject.get(id);
+    if (!p) return null;
+    const name = projectNames.get(p.key) || p.name;
+    return name ? { key: p.key, name } : null;
+  }
+  function hasAgentIcons() {
+    return !!(ext || web) || Object.keys(icons).length > 0 || !!document.querySelector(`[${agentAttr}]`);
   }
   function savePrefs() {
-    try {
-      const value = JSON.stringify(prefs);
-      if (value !== savedPrefs) { store.setItem(prefsKey, value); savedPrefs = value; }
-    } catch {}
+    const value = JSON.stringify(prefs);
+    if (value !== savedPrefs) { writeStore(prefsKey, value); savedPrefs = value; }
   }
   function saveCollapsedProjects() {
-    try {
-      const value = JSON.stringify(collapsedProjects);
-      if (value !== savedProjects) { store.setItem(projKey, value); savedProjects = value; }
-    } catch {}
+    const value = JSON.stringify(collapsedProjects);
+    if (value !== savedProjects) { writeStore(projKey, value); savedProjects = value; }
   }
   function toggleProject(pKey) {
     if (collapsedProjects[pKey]) delete collapsedProjects[pKey];
@@ -1147,19 +1024,24 @@
   }
   // A draft (CodexHost Web's new chat before its first message) has a tab but is never saved.
   function persist() {
-    try { const value = JSON.stringify(tabs.filter(t => !t.draft).map(stored)); if (value !== saved) { store.setItem(key, value); saved = value; } } catch {}
+    const tabValue = JSON.stringify(tabs.filter(t => !t.draft).map(stored));
+    if (tabValue !== saved) { writeStore(key, tabValue); saved = tabValue; }
     // Expand states and custom Row 2 order are kept for main threads that still have a tab.
     const roots = new Set(tabs.map(t => rootOf(t.id, lineage)));
     for (const r of Object.keys(expanded)) if (!roots.has(r)) delete expanded[r];
     for (const r of Object.keys(subOrder)) if (!roots.has(r)) delete subOrder[r];
-    try { const value = JSON.stringify(expanded); if (value !== savedGroups) { store.setItem(groupKey, value); savedGroups = value; } } catch {}
-    try { const value = JSON.stringify(subOrder); if (value !== savedSubOrder) { store.setItem(subOrderKey, value); savedSubOrder = value; } } catch {}
-    const projKeys = Object.keys(collapsedProjects);
-    if (projKeys.length > 100) {
-      const live = new Set(tabs.map(t => projectOf(t.id)?.key).filter(Boolean));
-      for (const k of projKeys) if (!live.has(k)) delete collapsedProjects[k];
+    const grpValue = JSON.stringify(expanded);
+    if (grpValue !== savedGroups) { writeStore(groupKey, grpValue); savedGroups = grpValue; }
+    const subValue = JSON.stringify(subOrder);
+    if (subValue !== savedSubOrder) { writeStore(subOrderKey, subValue); savedSubOrder = subValue; }
+    if (prefs.groupByProject) {
+      const projKeys = Object.keys(collapsedProjects);
+      if (projKeys.length > 100) {
+        const live = new Set(tabs.map(t => projectOf(t.id)?.key).filter(Boolean));
+        for (const k of projKeys) if (!live.has(k)) delete collapsedProjects[k];
+      }
+      saveCollapsedProjects();
     }
-    saveCollapsedProjects();
   }
   // After the tab list or the lineage changed: every tab records its parent, a subthread tab gets
   // its main thread's tab (`make`), groups sit together, and the oldest tabs go over the limit.
@@ -1224,7 +1106,10 @@
     input.addEventListener('change', () => {
       prefs[prefName] = input.checked;
       savePrefs();
-      if (prefName === 'groupByProject') { render(); layout(); if (prefs.groupByProject) schedule(); }
+      if (prefName === 'groupByProject') {
+        if (prefs.groupByProject) refresh();
+        else { render(); layout(); }
+      }
       else if (prefName === 'showAgentIcons' || prefName === 'shortcuts') render();
     }, opts);
     line.append(txt, input);
@@ -1264,6 +1149,7 @@
       prefLabels[k].textContent = str[k];
       prefControls[k].checked = !!prefs[k];
     }
+    prefRows.showAgentIcons.hidden = !hasAgentIcons();
     prefRows.dragToPopout.hidden = !popper;
     prefLabels.language.textContent = str.language;
     autoOpt.textContent = str.followApp;
@@ -1291,7 +1177,7 @@
     settingsBtn.setAttribute('aria-expanded', 'true');
     placePrefs();
     requestAnimationFrame(() => { if (!disposed && !prefsEl.hidden) prefsEl.classList.add('rt-prefs-open'); });
-    const first = prefsEl.querySelector('input:not(:disabled), select:not(:disabled), button:not(:disabled)');
+    const first = [...prefsEl.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)')].find(el => !el.closest('[hidden]'));
     first?.focus({ preventScroll: true });
   }
   function hidePrefs(refocus = false) {
@@ -1316,11 +1202,18 @@
       else if (!e.shiftKey && (idx < 0 || idx >= items.length - 1)) { e.preventDefault(); items[0].focus(); }
     }
   }, opts);
+  // Non-modal popover: if the host moves focus to another element outside the panel, close it so it
+  // does not linger open or intercept Escape. Native <select> popups fire focusout with relatedTarget=null.
+  prefsEl.addEventListener('focusout', e => {
+    if (prefsEl.hidden || !e.relatedTarget) return;
+    if (!prefsEl.contains(e.relatedTarget) && !settingsBtn.contains(e.relatedTarget)) hidePrefs(false);
+  }, opts);
+  const FOCUSABLE_OUTSIDE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"])';
   document.addEventListener('pointerdown', e => {
     if (prefsEl.hidden || prefsEl.contains(e.target) || settingsBtn.contains(e.target)) return;
     const wasInside = prefsEl.contains(document.activeElement);
-    const interactive = !!e.target?.closest?.('button, a, input, textarea, select, [tabindex], [contenteditable]');
-    hidePrefs(wasInside && !interactive);
+    const focusable = !!e.target?.closest?.(FOCUSABLE_OUTSIDE);
+    hidePrefs(wasInside && !focusable);
   }, { capture: true, signal: abort.signal });
   document.addEventListener('keydown', e => {
     if (!prefsEl.hidden && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); hidePrefs(true); }
@@ -1633,7 +1526,7 @@
   // Close several opened tabs at once; if the selected one goes, `prefer` (else an opened neighbour) becomes the selection.
   function closeIds(ids, prefer = '') {
     if (!ids.size) return;
-    const order = entries.map(e => e.id), was = active;
+    const order = prefs.groupByProject ? visibleOrder(visibleHeads, entries) : entries.map(e => e.id), was = active;
     for (const x of ids) { suppressed.add(x); gone.delete(x); }
     tabs = tabs.filter(t => !ids.has(t.id));
     syncView(); persist();
@@ -1696,10 +1589,21 @@
       if (item === ref) ref = ref.nextElementSibling; else box.insertBefore(item, ref);
     }
   }
+  function subAnchorEl(forFocus = false) {
+    if (!subRoot) return null;
+    const n = nodes.get(subRoot);
+    if (n) return forFocus ? n.open : n.item;
+    if (prefs.groupByProject) {
+      const p = projectOf(subRoot);
+      const pn = p ? projNodes.get(p.key) : null;
+      if (pn) return forFocus ? pn.head : pn.wrap;
+    }
+    return null;
+  }
   function render() {
     entries = shown(viewTabs, lineage, active, r => expanded[r] === true);
     const heads = entries.filter(e => e.head);
-    let subs = entries.filter(e => !e.head);
+    const subs = entries.filter(e => !e.head);
     // If navigation switched to a thread inside a collapsed project, expand that project once.
     const activeRoot = active ? rootOf(active, lineage) : '';
     if (activeRoot && activeRoot !== lastActiveRoot) {
@@ -1715,8 +1619,6 @@
       const grouped = groupHeadsByProject(heads, viewTabs, projectOf, k => collapsedProjects[k] === true, active, lineage);
       projectBlocks = grouped.blocks;
       visibleHeads = grouped.visibleHeads;
-      // Hide Row 2 while its parent tab sits inside a collapsed project group.
-      if (subs.length && !visibleHeads.some(e => e.root === subs[0].root)) subs = [];
     } else {
       projectBlocks = null;
       visibleHeads = heads;
@@ -1792,6 +1694,8 @@
     if (projectBlocks) {
       const liveProj = new Set(projectBlocks.filter(b => b.kind === 'project').map(b => b.key));
       for (const [k, p] of projNodes) if (!liveProj.has(k)) { p.wrap.remove(); projNodes.delete(k); }
+      // Pass 1: place top-level project containers and ungrouped tabs in `list` before moving any
+      // grouped `.rt-item` out of `list`, so `ref` stays a valid child of `list` for insertBefore.
       let ref = list.firstElementChild;
       for (const blk of projectBlocks) {
         let el;
@@ -1813,10 +1717,16 @@
             flag(p.wrap, 'rt-proj-collapsed', blk.collapsed);
             flag(p.wrap, 'rt-proj-active', blk.collapsed && blk.active);
           }
-          if (!blk.collapsed) reconcile(p.wrap, blk.items, p.head);
           el = p.wrap;
         }
         if (el === ref) ref = ref.nextElementSibling; else list.insertBefore(el, ref);
+      }
+      // Pass 2: move expanded project items into their `.rt-proj-group` containers.
+      for (const blk of projectBlocks) {
+        if (blk.kind === 'project' && !blk.collapsed) {
+          const p = projNode(blk.key);
+          reconcile(p.wrap, blk.items, p.head);
+        }
       }
     } else {
       for (const p of projNodes.values()) p.wrap.remove();
@@ -1838,7 +1748,7 @@
       delete bar.dataset.rows;
       clearTimeout(subEnterTimer);
       subBar.classList.remove('rt-sub-enter');
-      if (focusInSub) (nodes.get(active)?.open || list.querySelector('.rt-open[tabindex="0"]') || list.querySelector('.rt-open'))?.focus({ preventScroll: true });
+      if (focusInSub) (nodes.get(active)?.open || subAnchorEl(true) || list.querySelector('.rt-open[tabindex="0"]') || list.querySelector('.rt-open'))?.focus({ preventScroll: true });
     }
     if (goneId && wasSubHidden !== subBar.hidden) placeGone();
     // Scroll only when the selection changes, so a manually scrolled bar stays where the user left it.
@@ -1847,14 +1757,14 @@
       const ap = prefs.groupByProject && activeRoot ? projectOf(activeRoot) : null;
       const targetEl = nodes.get(active)?.item || (ap ? projNodes.get(ap.key)?.wrap : null);
       reveal(targetEl);
-      if (subRoot && active !== subRoot) reveal(nodes.get(subRoot)?.item);
+      if (subRoot && active !== subRoot) reveal(subAnchorEl(false));
     }
     alignSub();
   }
   let lastSubIndent = '';
   function alignSub() {
     if (subBar.hidden || !subRoot) return;
-    const headEl = nodes.get(subRoot)?.item; if (!headEl) return;
+    const headEl = subAnchorEl(false); if (!headEl) return;
     const br = subBar.getBoundingClientRect(), pr = headEl.getBoundingClientRect();
     if (!(br.width > 0) || !(pr.width > 0)) return;
     const rtl = getComputedStyle(subBar).direction === 'rtl';
@@ -1875,7 +1785,8 @@
     clearTimeout(timer); timer = 0;
     if (drag?.moved) return;  // endDrag() refreshes once the tab is dropped
     if (web) return webRefresh();
-    const byId = new Map(), byRaw = new Map(); let selected = null, hiddenSelected = null;
+    const byId = new Map(), byRaw = new Map(), deskLabels = prefs.groupByProject ? deskProjectLabels() : null;
+    let selected = null, hiddenSelected = null;
     for (const r of sidebarRows()) {
       if (!isLocal(r)) continue;
       const id = rowId(r), raw = rawRowId(r);
@@ -1884,6 +1795,7 @@
         else if (!hiddenSelected && !r.closest('[data-app-shell-active-page="false"]')) hiddenSelected = r;
       }
       if (!byId.has(id)) byId.set(id, r);
+      if (deskLabels) applyProjectState(id, projectFromDeskRow(r, deskLabels));
       if (raw && raw !== id) {
         if (!byRaw.has(raw)) byRaw.set(raw, r);
         if (raw.startsWith(CLIENT) && REAL_ID.test(id)) clientToReal.set(raw, id);
@@ -1903,6 +1815,10 @@
         if (!existing.agent) existing.agent = t.agent;
         tabs.splice(i--, 1);
       } else t.id = real;
+      if (learnedProject.has(old)) {
+        if (!learnedProject.has(real)) learnedProject.set(real, learnedProject.get(old));
+        learnedProject.delete(old);
+      }
       if (pending?.id === old) pending.id = real;
       if (active === old) active = real;
       if (scrolledTo === old) scrolledTo = real;
@@ -1928,30 +1844,14 @@
         row = [...byId.values()].find(r => r.getAttribute(attr + 'title') === t.title && !tabs.some(x => x.id === rowId(r)));
         if (row) t.id = rowId(row);
       }
-      if (row) {
-        t.title = row.getAttribute(attr+'title') || t.title; t.agent = agentOf(row) || t.agent;
-        const proj = projectFromDeskRow(row);
-        if (proj) { recordProject(t.id, proj); t.project = proj; }
-      }
+      if (row) { t.title = row.getAttribute(attr+'title') || t.title; t.agent = agentOf(row) || t.agent; }
       t.status = deskStatus(row);
     }
     if (id && !blocked(id) && ID.test(id) && !tabs.some(t => t.id === id)) {
       const row = activeRow || byId.get(id);
       const agent = isGroup(id) ? '' : agentOf(row);
       const title = isGroup(id) ? groups.get(id)?.title || '' : row?.getAttribute(attr+'title') || '';
-      const proj = isGroup(id) ? null : (row ? projectFromDeskRow(row) : projectFromPage(id));
-      if (proj) recordProject(id, proj);
-      const nextTab = agent ? { id, title, agent } : { id, title };
-      if (proj) nextTab.project = proj;
-      tabs.push(nextTab);
-    }
-    if (id && !isGroup(id) && !byId.has(id)) {
-      const proj = projectFromPage(id);
-      if (proj) {
-        recordProject(id, proj);
-        const cur = tabs.find(t => t.id === id);
-        if (cur) cur.project = proj;
-      }
+      tabs.push(agent ? { id, title, agent } : { id, title });
     }
     // The Codex desktop app's sidebar reports no parents: tabs only group by what they remember.
     lineage = lineageFrom(new Map(), null, tabs, learned);
@@ -1977,7 +1877,7 @@
   let tree = null;
   const ROW_KEY = /^(?:session|recent):/;
   const WEB_STATUS = { ongoing: 'running', warning: 'waiting', done: 'done' };
-  function webRows(overflowParents) {
+  function webRows(overflowParents, wsLabels = null) {
     const rows = new Map();
     for (const r of document.querySelectorAll('[data-cx-region="sidebar"] :is([data-row-key^="session:"], [data-row-key^="recent:"])')) {
       const key = r.getAttribute('data-row-key');
@@ -1991,7 +1891,7 @@
       }
       const id = key.replace(ROW_KEY, '');
       const status = r.querySelector('[data-session-status]')?.getAttribute('data-session-status') || '';
-      const project = projectFromWebRow(r, key);
+      const project = wsLabels ? projectFromWebRow(r, key, wsLabels) : undefined;
       const info = { title: r.querySelector('[data-session-title]')?.textContent.trim() || '',
         agent: r.querySelector('[data-harness-id]')?.getAttribute('data-harness-id') || '',
         // The row's state: ongoing (a spinner), warning (orange: approval, an answer or a plan
@@ -2000,12 +1900,13 @@
         project,
         // Its place in the thread tree: parent, top level of a project, expanded or collapsed.
         ...rowFacts(key, r.getAttribute('data-thread-parent'), r.getAttribute('data-thread-depth'), r.getAttribute('aria-expanded')) };
-      // The same thread can be listed twice (its project and Recent): fill in what the first row lacked.
+      // The same thread can be listed twice (its project and Pinned/Recent): fill in what the first row lacked.
+      // For project: a real workspace object wins over explicit ungrouped (null), which wins over unknown (undefined).
       const seen = rows.get(id);
       if (!seen) rows.set(id, info);
       else {
         for (const k of ['title', 'agent', 'parent']) if (!seen[k]) seen[k] = info[k];
-        if (!seen.project && info.project) seen.project = info.project;
+        if (!seen.project && info.project !== undefined) seen.project = info.project;
         seen.status = urgent(seen.status, info.status);
         seen.top = (seen.top || info.top) && !seen.parent; seen.open ??= info.open;
       }
@@ -2030,7 +1931,8 @@
   let lastActive = '';
   function webRefresh() {
     const overflowParents = new Set();
-    const session = web.session.getActive(), rows = webRows(overflowParents), groups = groupRows(), group = openGroup();
+    const wsLabels = prefs.groupByProject ? webWorkspaceLabels() : null;
+    const session = web.session.getActive(), rows = webRows(overflowParents, wsLabels), groups = groupRows(), group = openGroup();
     // A group chat is a main panel of its own: no session is active while it shows.
     const current = group || (session && ID.test(session.id) ? session.id : ''), blank = !group && !!session?.isBlank;
     appActive = current;
@@ -2043,9 +1945,13 @@
     for (const [rid, info] of rows) {
       goneIds.delete(rid);
       if (gone.delete(rid) && rid === goneId) { hideGone(); id = active = appActive; }
-      if (info.project) recordProject(rid, info.project);
+      if (wsLabels) applyProjectState(rid, info.project);
       if (info.parent) learnedInfo.set(rid, { title: info.title, agent: info.agent });
       else if (info.top) learnedInfo.delete(rid);
+    }
+    if (wsLabels && session && !session.isBlank) {
+      const fromRow = rows.get(session.id)?.project;
+      if (fromRow === undefined) applyProjectState(session.id, projectFromWebSession(session, projectNames));
     }
     lineage = lineageFrom(rows, tree, tabs, learned);
     active = id; release();
@@ -2062,14 +1968,10 @@
       const info = tabInfo(t.id, rows, groups, session); if (!info) continue;
       t.title = info.title || t.title; if (info.agent && AGENT.test(info.agent)) t.agent = info.agent;
       t.status = info.status;
-      const proj = rows.get(t.id)?.project || projectFromWebApi(t.id, session);
-      if (proj) { recordProject(t.id, proj); t.project = proj; }
     }
     const make = r => {
       const info = tabInfo(r, rows, groups, session), t = { id: r, title: info?.title || '', status: info?.status || '' };
       if (info?.agent && AGENT.test(info.agent)) t.agent = info.agent;
-      const proj = rows.get(r)?.project || projectFromWebApi(r, session);
-      if (proj) { recordProject(r, proj); t.project = proj; }
       return t;
     };
     // A subthread opened from the sidebar (or a link) joins its main thread's group, which gets a
@@ -2383,9 +2285,9 @@
     e.preventDefault(); e.stopPropagation();
     if (!drag?.moved) tabMenu(item.dataset.id, e.clientX, e.clientY);
   }, opts);
-  // A drag moves a unit within its own row: a main tab moves its group in Row 1 (scoped to its
-  // project group or contiguous ungrouped run when grouped by project); a subthread tab moves with
-  // its shown descendants among siblings in Row 2 (see dragPlan).
+  // A drag moves a unit within its own row: when grouped by project, a grouped tab reorders within
+  // its project (`subset`), while an ungrouped tab moves across all Row 1 top-level blocks (including
+  // past project groups); a subthread tab moves with its shown descendants among siblings in Row 2.
   function rowDragPlan(d) {
     if (d.list === list && prefs.groupByProject && projectBlocks) {
       for (let i = 0; i < projectBlocks.length; i++) {
@@ -2394,11 +2296,12 @@
           const at = blk.items.findIndex(x => x.id === d.id);
           if (at >= 0) return { kind: 'subset', units: blk.items.map(x => [x.id]), from: at, lo: 0, hi: blk.items.length - 1 };
         } else if (blk.entry.id === d.id) {
-          let lo = i, hi = i;
-          while (lo > 0 && projectBlocks[lo - 1].kind === 'tab') lo--;
-          while (hi < projectBlocks.length - 1 && projectBlocks[hi + 1].kind === 'tab') hi++;
-          const run = projectBlocks.slice(lo, hi + 1).map(b => b.entry);
-          return { kind: 'subset', units: run.map(x => [x.id]), from: i - lo, lo: 0, hi: run.length - 1 };
+          return {
+            kind: 'group',
+            units: projectBlocks.map(b => b.kind === 'project' ? b.items.map(x => x.id) : [b.entry.id]),
+            from: i, lo: 0, hi: projectBlocks.length - 1,
+            blockEls: projectBlocks.map(b => b.kind === 'project' ? projNodes.get(b.key)?.wrap : nodes.get(b.entry.id)?.item),
+          };
         }
       }
       return null;
@@ -2408,12 +2311,14 @@
   function startDrag() {
     const d = drag, plan = rowDragPlan(d);
     if (!plan) return;
-    d.moved = true; d.plan = plan;
-    d.units = plan.units.map(ids => {
-      const els = ids.map(i => nodes.get(i)?.item).filter(Boolean);
+    const built = plan.units.map((ids, idx) => {
+      const els = plan.blockEls ? [plan.blockEls[idx]].filter(Boolean) : ids.map(i => nodes.get(i)?.item).filter(Boolean);
+      if (!els.length) return null;
       const left = Math.min(...els.map(el => el.offsetLeft)), right = Math.max(...els.map(el => el.offsetLeft + el.offsetWidth));
       return { els, left, width: right - left };
     });
+    if (built.some(u => !u)) return;
+    d.moved = true; d.plan = plan; d.units = built;
     d.items = d.units.flatMap(u => u.els);
     d.from = d.to = plan.from;
     const u = d.units[d.from];
@@ -2563,6 +2468,12 @@
   }
   bar.addEventListener('keydown', e => {
     const focused = document.activeElement, rowList = focused?.closest?.('.rt-list');
+    if (e.key === 'ArrowDown' && rowList === list && !subBar.hidden && focused?.classList?.contains('rt-proj-head') && subRoot) {
+      const p = projectOf(subRoot);
+      if (p && focused.dataset.project === p.key) {
+        e.preventDefault(); focusTab(subList.querySelector('.rt-active .rt-open') || subList.querySelector('.rt-open')); return;
+      }
+    }
     if (!rowList || !focused.classList.contains('rt-open')) return;
     const buttons = Array.from(rowList.querySelectorAll('.rt-open'));
     const i = buttons.indexOf(focused); if (i < 0) return;
@@ -2576,7 +2487,9 @@
       e.preventDefault(); focusTab(subList.querySelector('.rt-active .rt-open') || subList.querySelector('.rt-open')); return;
     }
     if (e.key === 'ArrowUp' && rowList === subList && subRoot) {
-      e.preventDefault(); focusTab(nodes.get(subRoot)?.open); return;
+      const target = subAnchorEl(true);
+      if (target) { e.preventDefault(); if (target.classList.contains('rt-open')) focusTab(target); else target.focus(); }
+      return;
     }
     if (e.key === 'Delete') { e.preventDefault(); close(focused.dataset.id); }
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
