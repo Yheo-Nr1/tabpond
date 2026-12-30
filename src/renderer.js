@@ -1793,6 +1793,7 @@
     return null;
   }
   function render() {
+    if (drag?.moved) return;  // Keep the measured units intact until the drop refresh.
     entries = shown(viewTabs, lineage, active, r => expanded[r] === true);
     const heads = entries.filter(e => e.head);
     const subs = entries.filter(e => !e.head);
@@ -2290,14 +2291,23 @@
   // A tab must never stay stuck to the pointer, so a drag also ends when the release is missed:
   // the pointer comes back with no button down, pointer capture is lost, or the window loses focus.
   let drag = null;
+  const settling = new Map();
+  function stopSettling() {
+    for (const [el, animation] of settling) {
+      animation.cancel();
+      el.classList.remove('rt-lifted');
+    }
+    settling.clear();
+  }
   bar.addEventListener('pointerdown', e => {
     if (drag) endDrag(true);  // the release of the previous press never arrived
     // Ctrl-click is a right-click on macOS: leave it to the contextmenu handler.
     if (e.button !== 0 || e.ctrlKey || e.target.closest('.rt-close, .rt-kids, .rt-proj-head')) return;
     const item = e.target.closest('.rt-item'), rowList = item?.closest('.rt-list'); if (!item || !rowList) return;
     // Select on press, as browsers do; dragging still works from here.
+    const grabX = e.clientX - item.getBoundingClientRect().left;
     go(item.dataset.id);
-    drag = { id: item.dataset.id, item, list: rowList, pointerId: e.pointerId, startX: e.clientX, x: e.clientX, startY: e.clientY, y: e.clientY, moved: false };
+    drag = { grabX, id: item.dataset.id, item, list: rowList, pointerId: e.pointerId, startX: e.clientX, x: e.clientX, startY: e.clientY, y: e.clientY, moved: false };
     // Capture from the press on, so the release reaches us wherever the pointer is let go.
     try { bar.setPointerCapture(e.pointerId); } catch {}
   }, opts);
@@ -2643,10 +2653,13 @@
     // The titlebar is a window drag region: the system takes mouse events over it, and a
     // release there would never reach the page. Switch drag regions off until the drop.
     dom.mark(document.documentElement, 'dragging');
-    bar.classList.add('rt-reordering');
+    stopSettling();
     // A group that just opened stops fading in: the lifted tabs must show at full strength.
     for (const p of projNodes.values()) if (p.enterTimer) { clearTimeout(p.enterTimer); p.enterTimer = 0; p.wrap.classList.remove('rt-proj-entering'); }
-    for (const el of d.els) { el.classList.remove('rt-settle'); el.classList.add('rt-lifted'); }
+    for (const el of d.els) el.classList.add('rt-lifted');
+    bar.classList.add('rt-reordering');
+    // A quick re-grab can catch a tab between slots. Keep the same point under the pointer.
+    d.startX = d.item.getBoundingClientRect().left + d.grabX;
     const edge = 36, step = () => {
       if (drag !== d) return;
       const r = d.list.getBoundingClientRect();
@@ -2673,14 +2686,14 @@
     if (out) ghost.style.transform = `translate(${Math.round(d.x + 12)}px, ${Math.round(d.y + 8)}px)`;
   }
   function dragUpdate() {
-    const d = drag, start = d.units[d.from].left, move = s => { for (const el of d.els) el.style.transform = s; };
+    const d = drag, start = d.units[d.from].left, move = s => { for (const el of d.els) el.style.translate = s; };
     if (d.out) {
       move('');
-      if (d.to !== d.from) { d.to = d.from; d.units.forEach((u, k) => { if (k !== d.from) for (const el of u.els) el.style.transform = ''; }); }
+      if (d.to !== d.from) { d.to = d.from; d.units.forEach((u, k) => { if (k !== d.from) for (const el of u.els) el.style.translate = ''; }); }
       return;
     }
     const left = Math.min(Math.max(start + d.x - d.startX + d.list.scrollLeft - d.scroll0, d.min), d.end - d.width);
-    move(`translateX(${left - start}px)`);
+    move(`${left - start}px`);
     // Swap with a neighbour once the leading edge crosses its midpoint. Testing the dragged tab's
     // centre instead never reaches the last slot: the clamp stops it exactly on the last midpoint.
     let to = d.plan.lo;
@@ -2695,7 +2708,7 @@
     d.units.forEach((u, k) => {
       if (k === d.from) return;
       const s = d.from < k && k <= to ? -shift : to <= k && k < d.from ? shift : 0;
-      for (const el of u.els) el.style.transform = s ? `translateX(${s}px)` : '';
+      for (const el of u.els) el.style.translate = s ? `${s}px` : '';
     });
   }
   function endDrag(commit) {
@@ -2711,7 +2724,9 @@
     bar.classList.remove('rt-detaching'); ghost.hidden = true;
     unmark(document.documentElement, 'dragging');
     const moved = commit && d.to !== d.from;
-    const before = d.els.map(el => el.getBoundingClientRect().left);
+    // A neighbour may still be sliding. Record each unit as painted, including project
+    // wrappers (never their children too) and each member of a Row 2 subtree.
+    const before = d.items.map(el => el.getBoundingClientRect().left);
     if (moved) {
       if (d.plan.kind === 'member') {
         const res = dropMember(tabs, viewTabs, lineage, d.plan, d.to, subOrder);
@@ -2719,24 +2734,27 @@
       } else {
         tabs = arrange(applyDrop(tabs, lineage, d.plan, d.to), lineage);
       }
-      syncView(); persist();
     }
-    else {
-      // Cancelled or dropped in place: let the others slide back.
-      d.items.forEach(it => { if (!d.els.includes(it)) it.classList.add('rt-settle'); });
-    }
+    // Only .rt-reordering transitions translate. Remove it before clearing the preview
+    // so the one refresh below measures the final slots without any residual motion.
     bar.classList.remove('rt-reordering');
-    // After a move the new DOM order matches where the others already sit, so they snap invisibly.
-    d.items.forEach(it => { it.style.transform = ''; });
-    render();
-    // Slide the dropped tabs from under the pointer into their slots.
-    d.els.forEach((el, i) => { el.style.transform = `translateX(${before[i] - el.getBoundingClientRect().left}px)`; });
-    d.els[0]?.offsetWidth;
-    for (const el of d.els) { el.classList.add('rt-settle'); el.style.transform = ''; }
-    // A plain click on the same tab within the settle time must not leave it looking lifted.
-    const done = () => d.items.forEach(it => { if (!(drag?.moved && drag.els?.includes(it))) it.classList.remove('rt-settle', 'rt-lifted'); });
-    setTimeout(done, 260);
+    for (const el of d.items) el.style.translate = '';
     refresh();
+    if (!detach && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      const offsets = d.items.map((el, i) => before[i] - el.getBoundingClientRect().left);
+      d.items.forEach((el, i) => {
+        if (!el.isConnected || !el.animate || Math.abs(offsets[i]) < 0.5) return;
+        const animation = el.animate({ translate: [`${offsets[i]}px`, '0px'] },
+          { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+        settling.set(el, animation);
+        animation.onfinish = () => {
+          if (settling.get(el) !== animation) return;
+          settling.delete(el);
+          el.classList.remove('rt-lifted');
+        };
+      });
+    }
+    for (const el of d.els) if (!settling.has(el)) el.classList.remove('rt-lifted');
     if (detach) popout(d.id, { x: d.sx, y: d.sy });
   }
   bar.addEventListener('auxclick', e => {
@@ -2823,6 +2841,7 @@
     if (disposed) return;
     disposed = true;
     if (drag) cancelAnimationFrame(drag.raf); drag = null;
+    stopSettling();
     for (const p of projNodes.values()) clearTimeout(p.enterTimer);
     clearInterval(interval); clearInterval(subWatch); clearTimeout(timer); clearTimeout(subEnterTimer);
     observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); toneWatch.disconnect(); resized.disconnect(); abort.abort();

@@ -1298,6 +1298,46 @@ test('An open project menu follows another window: color, collapse label, and cl
   } finally { disposeB(); disposeA(); }
 });
 
+test('Dropping mid-slide starts both tabs at their painted positions and clears the preview', () => {
+  const env = createStrictEnv({ host: 'ext', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]),
+  } });
+  const dispose = env.start();
+  try {
+    const list = env.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    const [a, b] = list.children;
+    const animations = new Map();
+    for (const [i, el] of [a, b].entries()) {
+      el.setRect({ left: i * 102, width: 100 });
+      el.getBoundingClientRect = () => {
+        const slot = list.children.indexOf(el) * 102;
+        // The pointer has moved 80px, but the neighbour has only slid 30px so far.
+        const dx = el.style.translate ? (el === a ? parseFloat(el.style.translate) : -30) : 0;
+        return { left: slot + dx, width: 100 };
+      };
+      el.animate = frames => {
+        const animation = { frames };
+        animations.set(el, animation);
+        return animation;
+      };
+    }
+    const send = (type, clientX) => a.dispatchEvent({ type, clientX, clientY: 14, button: 0, buttons: 1, pointerId: 1, bubbles: true });
+    send('pointerdown', 10);
+    send('pointermove', 90);
+    assert.equal(a.style.translate, '80px');
+    assert.equal(b.style.translate, '-102px');
+    send('pointerup', 90);
+    eq(list.children.map(el => el.dataset.id), ['b', 'a']);
+    eq(animations.get(a).frames.translate, ['-22px', '0px']);
+    eq(animations.get(b).frames.translate, ['72px', '0px']);
+    for (const el of [a, b]) {
+      assert.equal(el.style.translate, '');
+      animations.get(el).onfinish();
+      assert.ok(!el.classList.contains('rt-lifted'));
+    }
+  } finally { dispose(); }
+});
+
 test('Dragging right after a group opens stops its fade-in, and the fade never uses transform', () => {
   const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
   const kf = css.match(/@keyframes rt-proj-in\{([^}]*\})\}/)?.[1] || '';
