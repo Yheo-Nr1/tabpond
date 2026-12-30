@@ -1298,6 +1298,74 @@ test('An open project menu follows another window: color, collapse label, and cl
   } finally { disposeB(); disposeA(); }
 });
 
+function pointer(el, type, clientX) {
+  el.dispatchEvent({ type: 'pointer' + type, clientX, clientY: 14, button: 0, buttons: 1, pointerId: 2, bubbles: true });
+}
+
+function projectDrag(t, { rtl = false, reduced = false } = {}) {
+  const tabs = T('b', 'q', 'a', 'c', { id: 'b1', title: 'Child', parent: 'b' });
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify(tabs),
+    'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ b: true }),
+  } });
+  addWebWorkspace(env, 'p', 'Project', [tabs[0], tabs[1], tabs[4]]);
+  addWebWorkspace(env, '', '', tabs.slice(2, 4));
+  env.setWebSession(tabs[0]);
+  env.setComputed({ direction: rtl ? 'rtl' : 'ltr', columnGap: '2px', marginInlineEnd: '4px' });
+  env.win.matchMedia = q => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' });
+  t.after(env.start());
+  const list = env.doc.querySelector('.rt-list'), [group, a, c] = list.children;
+  const [, b, q] = group.children;
+  const row = env.doc.querySelector('.rt-sub'), [mark, subs] = row.children;
+  list.setRect({ left: 10, width: 900 });
+  row.setRect({ left: 0, width: 920 });
+  group.setRect({ left: rtl ? 640 : 0, width: 260 });
+  b.setRect({ left: rtl ? 102 : 58, width: 100 });
+  q.setRect({ left: rtl ? 0 : 160, width: 100 });
+  a.setRect({ left: rtl ? 534 : 266, width: 100 });
+  c.setRect({ left: rtl ? 432 : 368, width: 100 });
+  env.triggerMutation();
+  return { env, list, group, a, b, q, c, row, mark, subs };
+}
+
+test('A project leaving first place gains a margin and settles as one block from mid-slide', t => {
+  const { list, group, a, b, c, row } = projectDrag(t);
+  const frames = [];
+  group.getBoundingClientRect = () => ({ left: list.children[0] === a ? 106 : group.style.translate ? 37 : 0 });
+  group.animate = keyframes => { frames.push(keyframes.translate); return { cancel() {} }; };
+  pointer(a, 'down', 300);
+  assert.equal(row.hidden, true, 'selecting A hides the previous thread’s children before dragging');
+  pointer(a, 'move', 20);
+  assert.equal(group.style.translate, '106px');
+  assert.equal(c.style.translate, '4px');
+  assert.ok(!b.style.translate);
+  pointer(a, 'up', 20);
+  assert.equal(list.children[0], a);
+  eq(frames, [['-69px', '0px']]);
+});
+
+test('Reduced motion skips drop animations when a project returns to first place', t => {
+  const { list, group, a, c } = projectDrag(t, { reduced: true });
+  group.getBoundingClientRect = () => ({ left: group.style.translate ? 37 : list.children[0] === a ? 106 : 0 });
+  a.animate = group.animate = () => assert.fail('unexpected drop animation');
+  pointer(a, 'down', 300);
+  pointer(a, 'move', 20);
+  a.setRect({ left: 0 });
+  group.setRect({ left: 106 });
+  c.setRect({ left: 372 });
+  pointer(a, 'up', 20);
+  assert.equal(list.children[0], a);
+  pointer(a, 'down', 20);
+  pointer(a, 'move', 280);
+  assert.equal(group.style.translate, '-106px');
+  assert.equal(c.style.translate, '-4px');
+  pointer(a, 'up', 280);
+  assert.equal(list.children[0], group);
+  assert.equal(group.style.translate, '');
+  assert.ok(!a.classList.contains('rt-lifted'));
+});
+
 test('Dropping mid-slide starts both tabs at their painted positions and clears the preview', () => {
   const env = createStrictEnv({ host: 'ext', initialStore: {
     'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]),

@@ -2697,6 +2697,11 @@
     // The margins around a project belong to the wrapper, not to a passing tab.
     const gap = parseFloat(style.columnGap);
     d.gap = Number.isFinite(gap) ? gap : unitGap(d.units, d.from, plan.lo, plan.hi);
+    // A leading project has no start margin. Its end margin gives us the normal
+    // spacing even while :first-child is in effect.
+    const firstOther = plan.blockEls?.[d.from === 0 ? 1 : 0];
+    d.projectMargin = firstOther?.classList.contains('rt-proj-group')
+      ? parseFloat(getComputedStyle(firstOther).marginInlineEnd) || 0 : 0;
     d.scroll0 = d.list.scrollLeft;
     // The titlebar is a window drag region: the system takes mouse events over it, and a
     // release there would never reach the page. Switch drag regions off until the drop.
@@ -2749,10 +2754,13 @@
     if (d.sub) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move - scroll)}px`;
     if (to === d.to) return;
     d.to = to;
-    const shift = d.direction * (d.width + d.gap);
+    const shift = d.width + d.gap;
+    // Gaining or losing the leading margin shifts the rest of the row as well.
+    const margin = ((to === 0) - (d.from === 0)) * d.projectMargin;
     d.units.forEach((u, k) => {
       if (k === d.from) return;
-      const s = d.from < k && k <= to ? -shift : to <= k && k < d.from ? shift : 0;
+      const crossed = d.from < k && k <= to ? -shift : to <= k && k < d.from ? shift : 0;
+      const s = d.direction * (crossed + margin);
       for (const el of u.els) el.style.translate = s ? `${s}px` : '';
     });
   }
