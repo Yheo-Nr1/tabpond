@@ -611,17 +611,19 @@ test('styles cover the subthread island, its stack, one-shot animation and the s
     const rule = webCss.slice(webCss.indexOf('@media(' + q + ')')).split('\n')[0];
     assert.ok(rule.includes('--rt-island-blur:none'), q + ' turns the web island blur off');
   }
-  for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub.rt-sub-enter', '.rt-child', '.rt-discovered', '.rt-stashed', '.rt-stash', '.rt-ava', '.rt-nested', '.rt-group-open', '.rt-ancestor-active', '#ruoyu-chat-tabs[data-rows="2"]{padding-bottom:var(--rt-sub-band)']) {
+  for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub.rt-sub-enter', '.rt-child', '.rt-discovered', '.rt-stashed', '.rt-stash', '.rt-ava', '.rt-nested', '.rt-group-open', '.rt-ancestor-active', '#ruoyu-chat-tabs[data-island]{overflow:visible}']) {
     assert.ok(css.includes(sel), sel);
   }
   // Colours come from the theme tokens, so light and dark both work.
   assert.match(css, /--rt-band:color-mix\(in srgb,var\(--rt-fg\)/);
   assert.ok(webCss.includes('.rt-kids'));
-  assert.ok(webCss.includes('[data-rows="2"]'));
-  // One row: 38px (and 70px for a group chat's island); with the subthread band: +46px.
+  // The island floats over the conversation: it sits just under the bar, which keeps one row.
+  assert.match(css, /#ruoyu-chat-tabs \.rt-sub\{[^}]*position:absolute;z-index:2;top:calc\(100% \+ 6px\)/);
+  assert.ok(webCss.includes('.rt-web-slot:has(>#ruoyu-chat-tabs[data-island]){z-index:30}'));
+  // The summary islands keep their one-row offsets (38px, 70px for a group chat); nothing moves for Row 2.
+  assert.ok(webCss.includes('margin-top:38px!important'));
   assert.ok(webCss.includes('margin-top:70px!important'));
-  assert.ok(webCss.includes('margin-top:84px!important'));
-  assert.ok(webCss.includes('margin-top:116px!important'));
-  assert.ok(!webCss.includes('margin-top:102px!important'));
-  assert.ok(css.includes('--rt-sub-band:46px'));
+  for (const gone of ['data-rows', '--rt-sub-band', 'margin-top:84px', 'margin-top:116px', 'margin-top:102px']) {
+    assert.ok(!css.includes(gone) && !webCss.includes(gone), gone);
+  }
 });

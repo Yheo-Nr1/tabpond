@@ -1831,7 +1831,7 @@ test('Subthread island (Web): unopened subthreads wait in the stack, keyboard re
     const stash = subBar.querySelector('.rt-stash');
     const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
     assert.equal(subBar.hidden, false);
-    assert.equal(bar.dataset.rows, '2');
+    assert.equal(bar.dataset.island, 'open');
     // The two unopened ones are in Row 2's list but stacked away; the stack shows their initials.
     const items = subBar.querySelectorAll('.rt-item');
     const byId = id => items.find(i => i.dataset.id === id);
@@ -1993,7 +1993,7 @@ test('Subthread island (Web): groups stay collapsed until the badge opens them; 
     const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
     const head = () => bar.querySelector('.rt-list').querySelectorAll('.rt-item').find(i => i.dataset.id === 'p1');
     assert.equal(subBar.hidden, true);
-    assert.notEqual(bar.dataset.rows, '2');
+    assert.equal(bar.dataset.island, undefined);
     // The parent tab reads as selected: the user is inside its group.
     assert.ok(head().classList.contains('rt-ancestor-active'));
     assert.equal(head().querySelector('.rt-open').getAttribute('aria-current'), 'true');

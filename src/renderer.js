@@ -2002,7 +2002,7 @@
     const focusInSub = !subs.length && subBar.contains(document.activeElement);
     subBar.hidden = !subs.length;
     if (subs.length) {
-      bar.dataset.rows = '2';
+      bar.dataset.island = 'open';
       subList.setAttribute('aria-label', fmt(str.subOf, { t: titleOf(subRoot) }));
       if (wasSubHidden) {
         subBar.classList.add('rt-sub-enter');
@@ -2010,7 +2010,7 @@
         subEnterTimer = setTimeout(() => subBar.classList.remove('rt-sub-enter'), 180);
       }
     } else {
-      delete bar.dataset.rows;
+      delete bar.dataset.island;
       clearTimeout(subEnterTimer);
       subBar.classList.remove('rt-sub-enter');
       if (focusInSub) (nodes.get(active)?.open || subAnchorEl(true) || list.querySelector('.rt-open[tabindex="0"]') || list.querySelector('.rt-open'))?.focus({ preventScroll: true });
