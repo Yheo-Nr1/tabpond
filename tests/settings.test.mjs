@@ -538,8 +538,10 @@ test('projectFromWebSession preserves full long IDs, treats workspaceId: null an
   // No sidebar label and no cwd -> returns { key, name: '' } so ID change evicts stale membership and renders flat until labeled.
   eq(m.projectFromWebSession({ id: 't4', workspaceId: 'ws-3', cwd: null, isBlank: false }, names),
     { key: 'ws-3', name: '' });
-  // Blank draft session -> undefined.
-  assert.equal(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names), undefined);
+  // Drafts have the same workspace metadata as saved sessions.
+  eq(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names),
+    { key: 'ws-1', name: 'My Workspace' });
+  assert.equal(m.projectFromWebSession({ id: 'draft-1', cwd: '/a/b', isBlank: true }, names), undefined);
 });
 
 test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual order for ⌘1-⌘9 and close-next, and summarize collapsed projects', () => {
@@ -560,7 +562,6 @@ test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual or
     ['a', { key: 'p1', name: 'alpha' }],
     ['d', { key: 'p1', name: 'alpha' }],
     ['group:r1', { key: 'p1', name: 'alpha' }],
-    ['draft-1', { key: 'p1', name: 'alpha' }],
   ]);
   const res = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, () => false, 'b', lineage);
   eq(tabs, snapshot);
@@ -955,6 +956,48 @@ test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-w
   }
 });
 
+test('Web drafts follow the active workspace without saving or passing it on to another thread', () => {
+  const key = 'ruoyu-horizontal-tabs:v1';
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    [key]: JSON.stringify(T('a', 'b')),
+    [key + ':prefs']: JSON.stringify({ groupByProject: true }),
+    [key + ':projects']: JSON.stringify({ beta: true }),
+  } });
+  addWebWorkspace(env, 'alpha', 'Alpha', T('a'));
+  addWebWorkspace(env, 'beta', 'Beta', T('b'));
+  const draft = { id: 'draft-1', isBlank: true, cwd: '/beta' };
+  env.setWebSession(draft);
+  const dispose = env.start();
+  try {
+    const list = env.doc.querySelector('.rt-list');
+    const update = session => {
+      env.setWebSession(session);
+      env.triggerWebChange();
+      env.triggerMutation();
+    };
+    const active = () => list.querySelector('.rt-active');
+    assert.equal(active().parentElement, list);
+    update({ ...draft, workspaceId: 'beta' });
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.equal(active().dataset.id, draft.id);
+    assert.equal(active().querySelector('.rt-open').getAttribute('aria-label'), 'New chat');
+    assert.deepEqual(ids(JSON.parse(env.store.get(key))), ['a', 'b']);
+    update({ ...draft, workspaceId: null });
+    assert.equal(active().parentElement, list);
+    update({ ...draft, id: 'draft-2', workspaceId: 'alpha' });
+    assert.equal(active().parentElement.dataset.project, 'alpha');
+    update({ id: 'saved', workspaceId: 'beta', isBlank: false, title: 'Sent' });
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.deepEqual(ids(JSON.parse(env.store.get(key))), ['a', 'b', 'saved']);
+    update({ ...draft, workspaceId: 'alpha' });
+    update({ id: 'a', workspaceId: 'alpha', isBlank: false });
+    assert.equal(list.querySelectorAll('.rt-item').length, 3);
+    update({ ...draft, workspaceId: 'alpha' });
+    update({ ...draft, workspaceId: 'alpha', isBlank: false, title: 'Sent in place' });
+    assert.equal(JSON.parse(env.store.get(key)).at(-1).title, 'Sent in place');
+  } finally { dispose(); }
+});
+
 test('Blocking 3 (Web): >300-char remote workspace IDs never collide, and remote fallback [hostId, null] stays ungrouped in DOM and API', () => {
   const sharedPrefix = 'project/' + 'a'.repeat(350) + '/';
   const longA = remoteWsId('remote-peer:devbox', sharedPrefix + 'alpha');
@@ -1270,6 +1313,195 @@ test('Tone follows the app theme after it changes, never the bar\'s own resolved
   } finally { dispose(); }
 });
 
+function projectChatFixture(language = 'en') {
+  const key = 'ruoyu-horizontal-tabs:v1';
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    [key]: JSON.stringify(T('a', 'b')),
+    [key + ':prefs']: JSON.stringify({ groupByProject: true, language }),
+  } });
+  const calls = [];
+  const makeButton = id => {
+    const b = env.makeEl('button');
+    b.setAttribute('aria-keyshortcuts', 'Alt+Meta+N');
+    b.addEventListener('click', () => calls.push(id));
+    return b;
+  };
+  const header = makeButton('global');
+  header.setAttribute('data-phone-new-session', '');
+  env.doc.querySelector('[data-cx-region="topbar"]').append(header);
+  const add = (id, sessions) => {
+    const group = addWebWorkspace(env, id, 'Same name', sessions);
+    const row = group.querySelector('[data-workspace-drag-row]');
+    const more = env.makeEl('button');
+    more.setAttribute('aria-haspopup', 'menu');
+    more.addEventListener('click', () => calls.push('more'));
+    const button = makeButton(id);
+    row.append(more, button);
+    return { group, row, button };
+  };
+  add('alpha', T('a'));
+  const target = add('beta', T('b'));
+  env.setWebSession({ id: 'a', workspaceId: 'alpha', isBlank: false });
+  const dispose = env.start();
+  const head = env.doc.querySelectorAll('.rt-proj-head').find(h => h.dataset.project === 'beta');
+  const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+  const open = () => {
+    head.dispatchEvent({ type: 'contextmenu', clientX: 220, clientY: 20 });
+    assert.equal(menu.hidden, false);
+    return menu.querySelectorAll('[role="menuitem"]');
+  };
+  return { env, dispose, head, menu, open, header, calls, makeButton, ...target };
+}
+
+test('Web project menu opens the matching workspace draft and leaves focus in the composer', () => {
+  const { env, dispose, head, menu, open, calls, button } = projectChatFixture();
+  try {
+    const composer = env.makeEl('textarea');
+    env.body.append(composer);
+    button.addEventListener('click', () => {
+      composer.focus();
+      env.setWebSession({ id: 'draft-b', workspaceId: 'beta', isBlank: true });
+      env.triggerWebChange();
+    });
+    head.click();
+    const items = open();
+    assert.deepEqual(items.map(b => b.textContent), ['New chat in this project', 'Expand group', 'Close group']);
+    env.doc.activeElement.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
+    assert.ok(env.doc.activeElement === items[0]);
+    items[0].click();
+    assert.equal(menu.hidden, true);
+    assert.ok(env.doc.activeElement === composer);
+    env.triggerMutation();
+    const active = () => env.doc.querySelector('.rt-list .rt-active');
+    assert.equal(active().dataset.id, 'draft-b');
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    // The host may reuse this blank session even when the user folds the group again.
+    head.click();
+    open()[0].click();
+    env.triggerMutation();
+    assert.equal(active().dataset.id, 'draft-b');
+    assert.deepEqual(calls, ['beta', 'beta']);
+    env.setWebSession({ id: 'sent-b', title: 'New thread', workspaceId: 'beta', isBlank: false });
+    env.triggerWebChange();
+    env.triggerMutation();
+    assert.equal(active().dataset.id, 'sent-b');
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.equal(env.doc.querySelectorAll('.rt-list .rt-item').length, 3);
+  } finally { dispose(); }
+});
+
+test('Keyboard New chat returns focus to the project if the button vanishes or the host leaves focus unset', () => {
+  const { env, dispose, head, menu, calls, button } = projectChatFixture();
+  try {
+    const selectNewChat = () => {
+      head.focus();
+      head.dispatchEvent({ type: 'keydown', key: 'F10', shiftKey: true });
+      env.doc.activeElement.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
+      assert.equal(env.doc.activeElement.textContent, 'New chat in this project');
+      return env.doc.activeElement;
+    };
+    // The test DOM leaves focus on the detached menu item unless the host moves it.
+    selectNewChat().click();
+    assert.ok(env.doc.activeElement === head);
+    button.addEventListener('click', () => env.body.focus());
+    selectNewChat().click();
+    assert.ok(env.doc.activeElement === head);
+    const item = selectNewChat();
+    button.remove(); // Before the sidebar observer gets a chance to disable the item.
+    item.click();
+    assert.equal(menu.hidden, true);
+    assert.ok(env.doc.activeElement === head);
+    assert.deepEqual(calls, ['beta', 'beta']);
+  } finally { dispose(); }
+});
+
+test('Losing the workspace action keeps the project menu open and its other commands usable', () => {
+  const { env, dispose, menu, open, head, calls, row, button } = projectChatFixture();
+  try {
+    const [create, toggle, close] = open();
+    create.focus();
+    button.remove();
+    env.triggerMutation();
+    assert.equal(menu.hidden, false);
+    assert.equal(create.disabled, true);
+    assert.ok(env.doc.activeElement === toggle);
+    assert.equal(close.disabled, false);
+    toggle.dispatchEvent({ type: 'keydown', key: 'ArrowUp' });
+    assert.ok(env.doc.activeElement.classList.contains('rt-swatch'));
+    row.append(button);
+    env.triggerMutation();
+    assert.equal(create.disabled, false);
+    assert.ok(env.doc.activeElement.classList.contains('rt-swatch'));
+    button.remove();
+    env.triggerMutation();
+    toggle.click();
+    assert.equal(head.getAttribute('aria-expanded'), 'false');
+    assert.equal(menu.hidden, true);
+    assert.deepEqual(calls, []);
+  } finally { dispose(); }
+});
+
+test('Clearing session.new hides the project command even when the workspace button still has a label', () => {
+  const { dispose, open, header, button } = projectChatFixture();
+  try {
+    header.removeAttribute('aria-keyshortcuts');
+    button.removeAttribute('aria-keyshortcuts');
+    button.setAttribute('aria-label', 'New session in Same name');
+    assert.deepEqual(open().map(b => b.textContent), ['Collapse group', 'Close group']);
+    header.setAttribute('aria-keyshortcuts', 'Meta+N');
+    button.setAttribute('aria-keyshortcuts', 'Meta+N');
+    assert.equal(open()[0].textContent, 'New chat in this project');
+  } finally { dispose(); }
+});
+
+test('Web project menu requires a unique live workspace action and never falls back to global New chat', () => {
+  const { env, dispose, menu, open, header, calls, group, row, button, makeButton } = projectChatFixture('zh-CN');
+  try {
+    const unavailable = () => assert.deepEqual(open().map(b => b.textContent), ['收起分组', '关闭整组']);
+    const [create] = open();
+    assert.equal(create.textContent, '在此项目中新建对话');
+    button.disabled = true;
+    create.click();
+    unavailable();
+    button.disabled = false;
+    button.setAttribute('aria-disabled', 'true');
+    unavailable();
+    button.removeAttribute('aria-disabled');
+    header.setAttribute('aria-keyshortcuts', 'Meta+N');
+    unavailable();
+    button.setAttribute('aria-keyshortcuts', 'Meta+N');
+    const extra = makeButton('extra');
+    row.append(extra);
+    unavailable();
+    extra.remove();
+    row.setAttribute('data-row-key', 'workspace:alpha');
+    unavailable();
+    row.setAttribute('data-row-key', 'workspace:beta');
+    group.setAttribute('data-sidebar-group', 'alpha');
+    unavailable();
+    group.setAttribute('data-sidebar-group', 'beta');
+    const copy = addWebWorkspace(env, 'beta', 'Same name', []);
+    unavailable();
+    copy.remove();
+    button.remove();
+    const nested = addWebWorkspace(env, 'child', 'Same name', []);
+    nested.querySelector('[data-workspace-drag-row]').append(button);
+    row.append(nested);
+    unavailable();
+    row.append(button);
+    nested.remove();
+    const [live] = open();
+    assert.equal(live.textContent, '在此项目中新建对话');
+    group.remove();
+    env.triggerMutation();
+    assert.equal(menu.hidden, false);
+    assert.equal(live.disabled, true);
+    unavailable();
+    assert.deepEqual(calls, []);
+    assert.deepEqual(env.navCalls, []);
+  } finally { dispose(); }
+});
+
 test('An open project menu follows another window: color, collapse label, and closes when the group goes', () => {
   const shared = new Map([
     ['ruoyu-horizontal-tabs:v1', JSON.stringify([{ id: 'a1', title: 'A1' }, { id: 'b1', title: 'B1' }])],
@@ -1287,6 +1519,7 @@ test('An open project menu follows another window: color, collapse label, and cl
     headA.dispatchEvent({ type: 'contextmenu', clientX: 220, clientY: 20, bubbles: true, preventDefault() {}, stopPropagation() {} });
     const menu = envA.doc.querySelector('#ruoyu-chat-tabs-menu');
     assert.equal(menu.hidden, false);
+    assert.deepEqual(menu.querySelectorAll('[role="menuitem"]').map(b => b.textContent), ['Collapse group', 'Close group']);
     const checked = () => menu.querySelector('.rt-swatch[aria-checked="true"]')?.dataset.color;
     const toggleLabel = () => menu.querySelectorAll('button').filter(b => !b.classList.contains('rt-swatch'))[0].textContent;
     const before = checked();
