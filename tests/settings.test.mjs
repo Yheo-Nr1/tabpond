@@ -1329,11 +1329,12 @@ function projectDrag(t, { rtl = false, reduced = false } = {}) {
   return { env, list, group, a, b, q, c, row, mark, subs };
 }
 
-test('A project leaving first place gains a margin and settles as one block from mid-slide', t => {
-  const { list, group, a, b, c, row } = projectDrag(t);
+test('A project settles as one block even when a member is grabbed mid-slide', t => {
+  const { env, list, group, a, b, c, row } = projectDrag(t);
   const frames = [];
+  const slide = { cancel() { this.cancelled = true; } };
   group.getBoundingClientRect = () => ({ left: list.children[0] === a ? 106 : group.style.translate ? 37 : 0 });
-  group.animate = keyframes => { frames.push(keyframes.translate); return { cancel() {} }; };
+  group.animate = keyframes => { frames.push(keyframes.translate); return slide; };
   pointer(a, 'down', 300);
   assert.equal(row.hidden, true, 'selecting A hides the previous thread’s children before dragging');
   pointer(a, 'move', 20);
@@ -1343,6 +1344,20 @@ test('A project leaving first place gains a margin and settles as one block from
   pointer(a, 'up', 20);
   assert.equal(list.children[0], a);
   eq(frames, [['-69px', '0px']]);
+
+  env.setComputed({ translate: '-50px', columnGap: '2px' });
+  pointer(b, 'down', 130);
+  pointer(b, 'move', 150);
+  assert.ok(!slide.cancelled);
+  assert.equal(b.style.translate, '20px');
+  // The container advances 12px while the pointer stays put.
+  env.setComputed({ translate: '-38px' });
+  pointer(b, 'move', 150);
+  assert.equal(b.style.translate, '8px');
+  slide.onfinish();
+  pointer(b, 'move', 150);
+  assert.equal(b.style.translate, '0px', 'the first tab stays inside its project');
+  pointer(b, 'cancel', 150);
 });
 
 test('Reduced motion skips drop animations when a project returns to first place', t => {

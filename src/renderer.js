@@ -2329,11 +2329,14 @@
         for (const el of u.els) if (settling.has(el)) carry.push([el, getComputedStyle(el).translate]);
       }
     }
+    const affected = next && new Set(next.items);
     for (const [el, animation] of settling) {
+      // A drag inside a project or Row 2 must not snap its moving container into place.
+      if (affected && !affected.has(el)) continue;
+      settling.delete(el);
       animation.cancel();
       el.classList.remove('rt-lifted');
     }
-    settling.clear();
     if (carry.length) {
       for (const [el, translate] of carry) el.style.translate = translate;
       void bar.offsetWidth;  // Commit the starting values before .rt-reordering enables transitions.
@@ -2707,17 +2710,21 @@
     // release there would never reach the page. Switch drag regions off until the drop.
     dom.mark(document.documentElement, 'dragging');
     stopSettling(d);
+    const parent = d.item.parentElement;
+    if (settling.has(parent)) d.movingParent = parent;
     // A group that just opened stops fading in: the lifted tabs must show at full strength.
     for (const p of projNodes.values()) if (p.enterTimer) { clearTimeout(p.enterTimer); p.enterTimer = 0; p.wrap.classList.remove('rt-proj-entering'); }
     for (const el of d.els) el.classList.add('rt-lifted');
     bar.classList.add('rt-reordering');
     // A quick re-grab can catch a tab between slots. Keep the same point under the pointer.
-    d.startX = d.item.getBoundingClientRect().left + d.grabX;
+    d.startX = d.item.getBoundingClientRect().left + d.grabX - parentTranslation(d);
     const edge = 36, step = () => {
       if (drag !== d) return;
       const r = d.list.getBoundingClientRect();
       const v = d.x < r.left + edge ? -(r.left + edge - d.x) : d.x > r.right - edge ? d.x - (r.right - edge) : 0;
-      if (v && d.list.scrollWidth > d.list.clientWidth) { d.list.scrollLeft += Math.max(-14, Math.min(14, v / 2.5)); dragUpdate(); }
+      const scrolling = v && d.list.scrollWidth > d.list.clientWidth;
+      if (scrolling) d.list.scrollLeft += Math.max(-14, Math.min(14, v / 2.5));
+      if (scrolling || d.movingParent) dragUpdate();
       d.raf = requestAnimationFrame(step);
     };
     d.raf = requestAnimationFrame(step);
@@ -2738,6 +2745,12 @@
     }
     if (out) ghost.style.transform = `translate(${Math.round(d.x + 12)}px, ${Math.round(d.y + 8)}px)`;
   }
+  // The pointer is in viewport coordinates, but the drag limits move with the container.
+  function parentTranslation(d) {
+    if (!d.movingParent) return 0;
+    if (!settling.has(d.movingParent)) { d.movingParent = null; return 0; }
+    return parseFloat(getComputedStyle(d.movingParent).translate) || 0;
+  }
   function dragUpdate() {
     const d = drag;
     if (d.out) {
@@ -2746,12 +2759,13 @@
       return;
     }
     const scroll = d.list.scrollLeft - d.scroll0;
-    const { dx, to } = dragPreview(d.units, d.plan, d.direction * (d.x - d.startX + scroll));
+    const parentX = parentTranslation(d);
+    const { dx, to } = dragPreview(d.units, d.plan, d.direction * (d.x - d.startX + scroll - parentX));
     const move = d.direction * dx;
     for (const el of d.els) el.style.translate = `${move}px`;
     // Row 2 sits outside the scrolling list. Move its contents together and leave the
     // background and border in place. The drop refresh commits the new indentation.
-    if (d.sub) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move - scroll)}px`;
+    if (d.sub) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move + parentX - scroll)}px`;
     if (to === d.to) return;
     d.to = to;
     const shift = d.width + d.gap;
