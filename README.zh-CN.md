@@ -1,6 +1,6 @@
 <a href="https://github.com/BytePioneer-AI/codex-host"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-  <img alt="ChatGPT Codex Tabs：对话区上方的一排标签，每个标签带 Agent logo；旁边是 works with CodexHost 徽章（点击打开 CodexHost）和 Codex Tabs 小鸭子" src="assets/banner-light.png">
+  <img alt="ChatGPT Codex Tabs：项目名和一句介绍，旁边是标签栏的截图，子对话小岛开着，还没打开的子对话列表也展开了；另有 Codex Tabs 小鸭子和 works with CodexHost 徽章（点击打开 CodexHost）" src="assets/banner-light.png">
 </picture></a>
 
 <p align="center">
@@ -27,11 +27,18 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
 三个地方都能用：Codex 桌面版、浏览器里的 CodexHost 网页版，以及 CodexHost 桌面版。`/Applications` 里的东西一样都不改。
 
 > [!NOTE]
-> **1.10 新功能：**标签可以按项目分组，一个项目一种颜色，和 Chrome 的标签分组一样。点组名，整组收成一个小标签，上面显示有几个标签和最紧急的状态；右键组名可以换颜色，或者把整组关掉。分组默认是关的，在 `+` 左边小鸭子打开的设置里打开。设置里还能开关 Agent 图标、`⌘1`–`⌘9` 和拖出新窗口，也能单独给标签栏选语言。另外，标签栏现在会跟着 App 切换浅色和深色。每个 [Release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) 都附带插件 zip 和独立安装包。
+> **1.13 新功能：子对话搬进了小岛。**以前在 CodexHost 里，一个对话委派出去或交接出去的子对话，会在标签栏下面多占一整行。现在它们收在一个毛玻璃小岛里：小岛挂在父标签正下方，浮在对话上面，标签栏始终只有一行高，下面的对话也不会被往下推。还没打开的子对话，在小岛左端叠成一摞 Agent 头像。不点父标签上的数字，小岛就不出来。[详见下文](#子对话)。
+>
+> 拖动也重写了：松手时标签直接落位，不会冲过头；项目组整组一起移动；其他标签还没滑完时再抓一个标签，它们会从当前位置接着滑。CodexHost 网页版里，右键项目组多了「在此项目中新建对话」。每个 [Release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) 都附带插件 zip 和独立安装包。
 
 <p align="center">
-  <img alt="CodexHost 里的标签栏在对话标题下面；旁边是拆出来的独立窗口，只显示这一个对话" src="assets/web-windows-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-zh-dark.png">
+    <img alt="CodexHost 里的标签栏，在对话标题下面。标签分成三个项目组：蓝色 shop-web、橙色 orders-api、绿色 docs-site。「重做结账流程」标签上的数字是 5，它下面的子对话小岛开着：左边叠着三个 Agent 头像，右边是已经打开的两个子对话，「写支付表单测试」（运行中）和「核对 RTL 布局」（等你处理）" src="assets/hero-zh.png" width="900">
+  </picture>
 </p>
+
+<sub>截图里的标签栏是真实的插件代码，跑在一个模拟的 CodexHost 页面里，对话都是编的。</sub>
 
 <a id="功能"></a>
 
@@ -59,18 +66,49 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
     <td valign="top"><img src="assets/icons/translate.svg" width="18" height="18" align="top">&nbsp; <b>跟随语言</b><br><sub>界面语言跟着 App 设置走，也可以在 <kbd>+</kbd> 旁边的设置里单独选。内置 20 种语言，其他语言显示英文。</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="assets/icons/tree-structure.svg" width="18" height="18" align="top">&nbsp; <b>子对话第二行展开</b><br><sub>CodexHost 里的委派和交接子对话归在主对话下、向下展开为第二行，实时显示未点开的状态气泡并支持拖动排序；<kbd>⌘1</kbd>–<kbd>⌘9</kbd> 始终只切第一行主对话。</sub></td>
+    <td valign="top"><img src="assets/icons/tree-structure.svg" width="18" height="18" align="top">&nbsp; <b>子对话小岛</b><br><sub>CodexHost 里委派和交接出来的子对话归在主标签下。点主标签上的数字，它们在下方的小岛里展开；没打开的叠成一摞 Agent 头像。<kbd>⌘1</kbd>–<kbd>⌘9</kbd> 不算它们。</sub></td>
     <td valign="top"><img src="assets/icons/tabs.svg" width="18" height="18" align="top">&nbsp; <b>群聊标签与归档恢复</b><br><sub>群聊也有标签、实时状态和「群聊选项…」。已归档或已删除的标签会显示说明页，归档对话点一下即可恢复。</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="assets/icons/folders.svg" width="18" height="18" align="top">&nbsp; <b>按项目分组</b><br><sub>同一项目的标签排在一起，九种颜色里各占一种。点组名收起，右键组名换颜色或关掉整组。</sub></td>
+    <td valign="top"><img src="assets/icons/folders.svg" width="18" height="18" align="top">&nbsp; <b>按项目分组</b><br><sub>同一项目的标签排在一起，九种颜色里各占一种。点组名收起；右键组名换颜色、关掉整组，在 CodexHost 网页版里还能直接在这个项目里新建对话。</sub></td>
     <td valign="top"><img src="assets/icons/duck.svg" width="18" height="18" align="top">&nbsp; <b>标签栏设置</b><br><sub><kbd>+</kbd> 左边的小鸭子：开关项目分组、Agent 图标、<kbd>⌘1</kbd>–<kbd>⌘9</kbd> 和拖出新窗口，也能选语言。</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="assets/icons/clock-counter-clockwise.svg" width="18" height="18" align="top">&nbsp; <b>记住顺序</b><br><sub>重启后主标签顺序、分组展开状态和第二行子对话排序都在。</sub></td>
+    <td valign="top"><img src="assets/icons/clock-counter-clockwise.svg" width="18" height="18" align="top">&nbsp; <b>记住顺序</b><br><sub>重启后标签顺序、哪些小岛开着、小岛里子对话的顺序都还在。</sub></td>
     <td valign="top"><img src="assets/icons/shield-warning.svg" width="18" height="18" align="top">&nbsp; <b>不动 App 本体，手机端自动避让</b><br><sub>官方签名完好，App 照常更新；CodexHost 手机遥控端会自动禁用本插件。</sub></td>
   </tr>
 </table>
+
+<a id="子对话"></a>
+
+### 子对话
+
+CodexHost 里，一个对话委派出去或交接上下文时，新开的对话都算它的子对话。标签栏不让它们挤进主标签那一行：父标签上只多一个数字，再加一个点，显示这些子对话里最紧急的状态。不点这个数字，就只能看到这些。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/collapsed-zh-dark.png">
+    <img alt="小岛收起时的标签栏：「重做结账流程」标签上有一个橙点、数字 5 和向下的箭头，「给 /orders 加分页」标签上是转圈和数字 1" src="assets/collapsed-zh.png" width="900">
+  </picture>
+</p>
+
+点一下数字，小岛就在父标签正下方展开，有一小段线指向父标签。打开过的子对话是小岛里的标签；没打开的叠在最左边，最多露出三个头像，每个是那个子对话的 Agent 图标，外圈颜色就是它的状态，再多的显示成 +N。点这摞头像，会列出全部没打开的子对话，选一个，它就在小岛里原来的位置打开。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/island-zh-dark.png">
+    <img alt="「重做结账流程」下面展开的小岛：点开了左边的头像堆，菜单标题是「还没打开（3）」，列着「审查 CSS 变量命名」（已完成，绿点）、「排查多余的重渲染」（运行中）和「起草迁移说明」；头像堆右边是已经打开的「写支付表单测试」和「核对 RTL 布局」" src="assets/island-zh.png" width="760">
+  </picture>
+</p>
+
+再点一下数字，小岛就收起来。父标签离开主标签行时，小岛也会跟着走：收起父标签所在的项目组、关掉父标签，或者把它拆到新窗口。展开和收起都有动画，做到一半反悔，也会从当前位置平滑地退回去。
+
+- <kbd>⌘1</kbd>–<kbd>⌘9</kbd> 只数主标签，展开小岛不会让它们错位。
+- 关掉一个子对话标签，它会回到头像堆里；关掉父标签，整组一起关。
+- 在小岛里拖动子对话可以排序，顺序会保存。拖动父标签时，小岛跟着走。
+- 用 <kbd>↓</kbd> 和 <kbd>↑</kbd> 在父标签和小岛之间切换焦点。
+
+Codex 桌面版不告诉标签栏哪个对话是谁的子对话，所以那里每个对话都是普通标签。
 
 ### 按项目分组
 
@@ -81,11 +119,17 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
 在 **CodexHost Web** 里，右键组名，选择「在此项目中新建对话」。草稿会在该组的新标签里打开。如果项目里已有空白草稿，CodexHost 可能会复用它。如果标签栏找不到侧栏里该工作区的新建按钮，或你清空了 CodexHost 的「新会话」快捷键，菜单就不会显示这一项。
 
 <p align="center">
-  <img alt="CodexHost 里的标签栏，有蓝、橙、绿三个项目分组；橙色那组收成了组名、数字 2 和一个橙点，右键菜单里是九个颜色、展开分组和关闭整组" src="assets/web-projects-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/projects-zh-dark.png">
+    <img alt="标签栏里的三个项目组：蓝色 shop-web、橙色 orders-api，绿色 docs-site 收成了组名、一个绿点和数字 1。橙色组的右键菜单里先是九个颜色（选中的是橙色），下面是「在此项目中新建对话」「收起分组」「关闭整组」" src="assets/projects-zh.png" width="900">
+  </picture>
 </p>
 
 <p align="center">
-  <img alt="点 + 左边的小鸭子打开的标签栏设置：按项目分组、显示 Agent 图标、⌘1–⌘9 快捷键、拖出开新窗口四个开关，语言选的是跟随应用" src="assets/web-settings-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/settings-zh-dark.png">
+    <img alt="点 + 左边的小鸭子打开的标签栏设置：按项目分组、显示 Agent 图标、⌘1–⌘9 快捷键、拖出开新窗口四个开关都开着，语言选的是跟随应用" src="assets/settings-zh.png" width="600">
+  </picture>
 </p>
 
 ### 在 Codex 桌面版里
@@ -110,19 +154,18 @@ Codex 把所有对话都放在侧栏里。同时开着四五个对话的时候�
 
 ### 在 CodexHost 里
 
-标签栏在对话标题下面，颜色跟着 App 走。标签菜单支持「在新窗口中打开」和「关闭所有标签」，「对话选项…」打开的是 CodexHost 自己的会话菜单：置顶、移动到分区、重命名、分叉、复制链接、归档、删除。群聊同样有独立标签、实时状态和「群聊选项…」；已归档或已删除的对话标签会显示专属说明页，归档对话点一下即可取消归档并打开。
-
-子对话（委派和上下文交接出来的对话）归在主对话下面，并在标签栏内**向下展开为第二行**，第一行始终只留主对话，`⌘1`–`⌘9` 不会错位。插件会从侧栏和 `watchTree` 实时发现已打开主标签下的所有子对话：即使还没点开，主标签旁也会立刻显示数量徽章和最紧急状态点，第二行以虚线气泡展示未点开的子对话，点一下即可打开，也支持在第二行拖动排序。关掉已打开的子对话标签会退回成虚线气泡而不会永久隐藏；关掉主对话标签会连同整组一起关，拖动主标签时整组一起移动。
-
-在 CodexHost 手机遥控端（手机浏览器、PWA、Android 客户端以及 `< 640 px` 手机窄屏布局），本插件会自动彻底禁用、零副作用，把切换留给官方移动端界面。拆出的独立窗口将「放回主窗口」流式放进对话标题栏尾随区域，不再遮挡右上角按钮或右侧栏。
+标签栏在对话标题下面，颜色跟着 App 走。标签菜单里多了「在新窗口中打开」和「关闭所有标签」，「对话选项…」会在旁边打开 CodexHost 自己的会话菜单：置顶、移动到分区、重命名、分叉、复制链接、归档、删除。
 
 <p align="center">
-  <img alt="CodexHost 里子对话向下展开为第二行的标签栏，展示已打开子对话、未点开的虚线状态气泡、收起的分组与群聊标签" src="assets/web-subthreads-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/menu-zh-dark.png">
+    <img alt="「设置页深色模式」标签的右键菜单：关闭标签、关闭其他标签、关闭右侧标签、关闭所有标签、在新窗口中打开、对话选项…；旁边开着 CodexHost 的会话菜单：置顶、重命名、移到分区、分叉、复制链接、归档、删除" src="assets/menu-zh.png" width="780">
+  </picture>
 </p>
 
-<p align="center">
-  <img alt="CodexHost 里的标签栏和标签右键菜单：关闭标签、关闭其他标签、关闭右侧标签、在新窗口中打开" src="assets/web-menu-cutout.png" width="760">
-</p>
+群聊也有自己的标签，带实时状态和「群聊选项…」。标签对应的对话被归档或删除了，点开会看到一页说明；归档的对话点一下就能恢复。
+
+在 CodexHost 手机遥控端（手机浏览器、PWA、Android 客户端，以及窄于 640 px 的手机布局），插件会自己关掉，把切换对话交给 CodexHost 自带的手机界面。拆出来的独立窗口里，「放回主窗口」按钮放在对话标题栏里，不挡标题栏的按钮，也不挡右侧栏。
 
 <a id="安装"></a>
 
@@ -270,7 +313,8 @@ rm -rf ~/Library/Application\ Support/chatgpt-tabs-inject
 - 「对话选项…」需要侧栏里有这个对话的那一行。对话在折叠的项目里，或者已经不在 CodexHost 的「最近」列表里时，这一项是灰的。
 - 群聊只能留在主窗口，不能拆成独立窗口。
 - CodexHost 手机遥控端（手机浏览器、PWA、Android 客户端及 `< 640 px` 手机布局）默认禁用本插件，直接使用官方移动端切换界面。
-- CodexHost 原生 Subagent 只在右侧栏查看器中展示，不进入侧栏树和 `watchTree`，因此不会归组到第二行。
+- CodexHost 原生 Subagent 只在右侧栏的查看器里显示，不在侧栏树和 `watchTree` 里，所以不会出现在小岛中。
+- 子对话小岛需要 CodexHost。Codex 桌面版不提供父对话的信息。
 - 没有 CodexHost 就没有 Agent logo，标签上只有标题。
 - 独立安装模式下，每次冷启动 App 会多启动一次，多花几秒。
 - 标签栏依赖 App 页面上的 DOM 属性。App 更新后这些属性改了名，标签栏就不出来，直到选择器跟着改。

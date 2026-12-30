@@ -1,6 +1,6 @@
 <a href="https://github.com/BytePioneer-AI/codex-host"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-  <img alt="ChatGPT Codex Tabs: a row of tabs above the chat, each with its agent's logo, next to a works-with-CodexHost badge (links to CodexHost) and the Codex Tabs duck" src="assets/banner-light.png">
+  <img alt="ChatGPT Codex Tabs: the project name and tagline beside a screenshot of the tab bar with its subthread island open and the list of unopened subthreads, the Codex Tabs duck, and a works-with-CodexHost badge (links to CodexHost)" src="assets/banner-light.png">
 </picture></a>
 
 <p align="center">
@@ -27,11 +27,18 @@ Codex keeps every thread in the sidebar. With four or five going at once, I kept
 It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser, and the CodexHost desktop app. Nothing in `/Applications` is modified.
 
 > [!NOTE]
-> **New in 1.10:** Tabs can sit in project groups, each project in its own color, like tab groups in Chrome. Click a group's name to fold it into one label that shows how many tabs it holds and the most urgent state; right-click the name to change the color or close the group. Grouping is off by default: turn it on in the settings behind the duck next to `+`, which also switch agent icons, `⌘1`–`⌘9` and drag-to-pop-out on or off and set the bar's language. The bar also follows the app between light and dark now. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and a standalone package.
+> **New in 1.13: subthreads moved into an island.** In CodexHost, a thread's delegations and handoffs used to take up a second row of tabs. Now they live in a small glass island that hangs under their parent tab and floats over the conversation, so the bar stays one row tall and the chat below doesn't move. Subthreads you haven't opened wait in a stack of agent logos at the island's left end. The island stays shut until you click the count on the parent tab. [More below](#subthreads).
+>
+> Dragging was rewritten too: a dropped tab settles without overshooting, a project group moves as one block, and if you grab a tab again before the others finish sliding, they carry on from where they are. In CodexHost Web, right-clicking a project group now offers **New chat in this project**. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and a standalone package.
 
 <p align="center">
-  <img alt="CodexHost's app with the tab bar under the conversation header; a thread popped out into its own window sits beside it, showing only that conversation" src="assets/web-windows-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-en-dark.png">
+    <img alt="CodexHost with the tab bar under the conversation header. Tabs sit in three project groups, blue shop-web, orange orders-api and green docs-site. Under the Rework the checkout flow tab, whose badge reads 5, the subthread island is open: a stack of three agent logos, then the opened subthreads Write payment form tests (running) and Check the RTL layout (waiting for you)" src="assets/hero-en.png" width="900">
+  </picture>
 </p>
+
+<sub>The tab bar in these screenshots is the real plugin code, running in a mock-up of CodexHost with made-up threads.</sub>
 
 <a id="what-you-get"></a>
 
@@ -59,18 +66,49 @@ It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser,
     <td valign="top"><img src="assets/icons/translate.svg" width="18" height="18" align="top">&nbsp; <b>Speaks your language</b><br><sub>Follows the app's language, or pick one in the settings next to <kbd>+</kbd>. 20 languages built in; anything else falls back to English.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="assets/icons/tree-structure.svg" width="18" height="18" align="top">&nbsp; <b>Subthread second row</b><br><sub>In CodexHost, delegations and handoffs group under their main thread and expand downward into Row 2, with live status bubbles and drag reorder. <kbd>⌘1</kbd>–<kbd>⌘9</kbd> stay on Row 1.</sub></td>
+    <td valign="top"><img src="assets/icons/tree-structure.svg" width="18" height="18" align="top">&nbsp; <b>Subthread island</b><br><sub>In CodexHost, delegations and handoffs gather under their main tab. Click its count and they open in an island below it; unopened ones wait in a stack of agent logos. <kbd>⌘1</kbd>–<kbd>⌘9</kbd> never count them.</sub></td>
     <td valign="top"><img src="assets/icons/tabs.svg" width="18" height="18" align="top">&nbsp; <b>Group chats &amp; recovery</b><br><sub>Group chats get tabs with live status and <b>Group chat options…</b>. Archived or deleted tabs show a clear page with one-click unarchive.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="assets/icons/folders.svg" width="18" height="18" align="top">&nbsp; <b>Project groups</b><br><sub>Tabs from the same project sit together in one of nine colors. Click the name to fold the group; right-click it to recolor it or close the group.</sub></td>
+    <td valign="top"><img src="assets/icons/folders.svg" width="18" height="18" align="top">&nbsp; <b>Project groups</b><br><sub>Tabs from the same project sit together in one of nine colors. Click the name to fold the group; right-click it to recolor it, close it, or (in CodexHost Web) start a new chat in that project.</sub></td>
     <td valign="top"><img src="assets/icons/duck.svg" width="18" height="18" align="top">&nbsp; <b>Settings</b><br><sub>The duck next to <kbd>+</kbd> turns project groups, agent icons, <kbd>⌘1</kbd>–<kbd>⌘9</kbd> and drag-to-pop-out on or off, and sets the language.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="assets/icons/clock-counter-clockwise.svg" width="18" height="18" align="top">&nbsp; <b>Remembers your order</b><br><sub>Main tab order, expanded groups and Row 2 subthread order survive restarts.</sub></td>
+    <td valign="top"><img src="assets/icons/clock-counter-clockwise.svg" width="18" height="18" align="top">&nbsp; <b>Remembers your order</b><br><sub>Tab order, which islands are open and the order of subthreads inside them survive restarts.</sub></td>
     <td valign="top"><img src="assets/icons/shield-warning.svg" width="18" height="18" align="top">&nbsp; <b>App left untouched &amp; desktop-only</b><br><sub>The official signature stays intact and updates keep working. On CodexHost's phone remote, the plugin stays off automatically.</sub></td>
   </tr>
 </table>
+
+<a id="subthreads"></a>
+
+### Subthreads
+
+When a thread in CodexHost delegates work or hands off its context, the new threads belong to it. The bar keeps them out of the main row. The parent tab gets a count, plus a dot for the most urgent state among its subthreads, and that's all you see until you click the count.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/collapsed-en-dark.png">
+    <img alt="The tab bar with the island closed: the Rework the checkout flow tab shows an orange dot and a count of 5 with a down arrow, and Paginate /orders shows a spinner and a count of 1" src="assets/collapsed-en.png" width="900">
+  </picture>
+</p>
+
+Click the count and the island opens, centred under the parent tab with a short line pointing up at it. Subthreads you have opened are tabs inside it. The ones you haven't are stacked at its start: up to three bubbles, each with its agent's logo and a ring in the color of its state, then +N for the rest. Press the stack to list them all and pick one; it opens in its place in the island.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/island-en-dark.png">
+    <img alt="The open island under Rework the checkout flow: the stack of three agent logos is pressed and its menu, Not opened yet (3), lists Audit CSS variable names (finished, green), Profile slow re-renders (running) and Draft migration notes; next to the stack are the opened subthreads Write payment form tests and Check the RTL layout" src="assets/island-en.png" width="760">
+  </picture>
+</p>
+
+Click the count again to close the island. It also leaves when its parent leaves the main row: you fold the parent's project group, close the parent, or pop it out into a window. Opening and closing are animated, and you can reverse either one halfway.
+
+- <kbd>⌘1</kbd>–<kbd>⌘9</kbd> count main tabs only, so opening an island never shifts them.
+- Closing a subthread tab sends it back to the stack. Closing the parent closes the whole group.
+- Drag a subthread inside the island to reorder it; the order is saved. Drag the parent and the island follows it.
+- <kbd>↓</kbd> and <kbd>↑</kbd> move focus between the parent tab and the island.
+
+The Codex desktop app doesn't tell the bar which thread is whose parent, so there every thread gets an ordinary tab.
 
 ### Project groups
 
@@ -81,11 +119,17 @@ Projects come from the sidebar: the project lists in the Codex desktop app, the 
 In **CodexHost Web**, right-click a group name and choose **New chat in this project**. The draft opens as a tab in that group. CodexHost may reuse an existing blank draft. The command appears only when the bar can identify the workspace's New Session button in the sidebar. Clearing the **New Session** shortcut in CodexHost hides the command.
 
 <p align="center">
-  <img alt="The tab bar in CodexHost with three project groups in blue, orange and green; the orange one is folded to its name, a count of 2 and an orange dot, and its right-click menu shows nine color swatches, Expand group and Close group" src="assets/web-projects-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/projects-en-dark.png">
+    <img alt="Three project groups in the tab bar: blue shop-web, orange orders-api, and green docs-site folded to its name with a green dot and a count of 1. The orange group's right-click menu shows nine color swatches with orange selected, then New chat in this project, Collapse group and Close group" src="assets/projects-en.png" width="900">
+  </picture>
 </p>
 
 <p align="center">
-  <img alt="The tab bar settings opened from the duck button next to +: switches for Group by project, Agent icons, ⌘1–⌘9 shortcuts and Drag off to pop out, and a Language menu set to Follow app" src="assets/web-settings-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/settings-en-dark.png">
+    <img alt="Tab bar settings, opened from the duck button next to +: switches for Group by project, Agent icons, ⌘1–⌘9 shortcuts and Drag off to pop out, all on, and Language set to Follow app" src="assets/settings-en.png" width="600">
+  </picture>
 </p>
 
 ### In the Codex desktop app
@@ -110,19 +154,18 @@ Hover **Thread options…** and the sidebar's own menu opens next to it, while t
 
 ### In CodexHost
 
-The bar sits under the conversation header and follows the app's colors. Its tab menu adds **Open in new window** and **Close all tabs**, and **Thread options…** opens CodexHost's own thread menu: pin, move to a section, rename, fork, copy the link, archive, delete. Group chats get tabs with live status and **Group chat options…**, and archived or deleted tabs show a dedicated recovery page with one-click unarchive.
-
-Subthreads (delegations and context handoffs) group under their main thread and expand **downward into a second row** (`Row 2`), keeping `Row 1` strictly main tabs so `⌘1`–`⌘9` never shift. Live subthreads are discovered automatically from the sidebar and `watchTree` even before you click them open: the main tab immediately displays a count badge and the most urgent state dot, while Row 2 shows unopened subthreads as dashed bubbles you can click to open or drag to reorder. Closing an opened subthread demotes it back to a bubble rather than hiding it permanently; closing the main tab closes its whole group, and dragging a main tab moves the group together.
-
-On CodexHost's phone remote (mobile browsers, PWA, Android app, and `< 640 px` phone layout), the plugin automatically disables itself with zero side effects so the official mobile thread switcher stays unobstructed. Popped-out windows place **Move back to main window** in-flow inside the conversation header so it never overlaps header controls or the right sidebar.
+The bar sits under the conversation header and follows the app's colors. Its tab menu adds **Open in new window** and **Close all tabs**, and **Thread options…** opens CodexHost's own thread menu next to it: pin, move to a section, rename, fork, copy the link, archive, delete.
 
 <p align="center">
-  <img alt="The tab bar in CodexHost with subthreads expanded downward into Row 2, showing live status bubbles, a collapsed sibling group, and a group chat tab" src="assets/web-subthreads-cutout.png" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/menu-en-dark.png">
+    <img alt="The right-click menu of the Dark mode for settings tab: Close tab, Close other tabs, Close tabs to the right, Close all tabs, Open in new window and Thread options…, with CodexHost's thread menu open beside it: Pin, Rename, Move to section, Fork, Copy link, Archive, Delete" src="assets/menu-en.png" width="780">
+  </picture>
 </p>
 
-<p align="center">
-  <img alt="The tab bar in CodexHost's app, with a tab's right-click menu: close tab, close other tabs, close tabs to the right, open in new window" src="assets/web-menu-cutout.png" width="760">
-</p>
+Group chats get tabs too, with live status and **Group chat options…**. If a tab's thread was archived or deleted, the tab says so on its own page, and an archived thread comes back with one click.
+
+On CodexHost's phone remote (mobile browsers, the PWA, the Android app, and the phone layout under 640 px) the plugin turns itself off and leaves thread switching to CodexHost's own mobile UI. In a popped-out window, **Move back to main window** sits in the conversation header, clear of its buttons and the right sidebar.
 
 <a id="install"></a>
 
@@ -270,7 +313,8 @@ A tab bar that is already on screen goes away on the next reload or app restart.
 - **Thread options…** needs the thread's row in the sidebar. If the thread sits in a collapsed project, or has dropped out of CodexHost's Recent list, the item is greyed out.
 - Group chats stay in the main window and cannot be popped out into standalone windows.
 - CodexHost's phone remote (phones, PWA, Android app, `< 640 px` layout) disables the tab bar by design, leaving switching to CodexHost's own mobile UI.
-- Native Subagents in CodexHost stay in its right-sidebar viewer rather than the sidebar tree or `watchTree`, so they are not grouped into Row 2.
+- Native Subagents in CodexHost live in its right-sidebar viewer, outside the sidebar tree and `watchTree`, so they don't show up in the island.
+- The subthread island needs CodexHost. The Codex desktop app doesn't report parent threads.
 - Without CodexHost there are no agent logos, so tabs show titles only.
 - In standalone mode, every cold start costs one extra app launch, a few seconds.
 - The bar relies on the app's DOM attributes. If an update renames them, the bar stops appearing until the selectors are updated.
