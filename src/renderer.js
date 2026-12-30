@@ -1997,7 +1997,7 @@
   }
   // The island's stack: up to three bubbles (first letter of the title, ringed in the thread's
   // state colour), "+N" for the rest. Rebuilt only when what it shows changes.
-  let stashKey = '', stashClosedAt = 0;
+  let stashKey = '', stashClosedAt = -Infinity;
   function stashed() { return entries.filter(e => !e.head && e.root === subRoot && e.tab.discovered && e.id !== active); }
   function updateStash(subs, shownCount, keepFocus) {
     const hidden = subs.filter(e => e.tab.discovered && e.id !== active);
