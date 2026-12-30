@@ -55,11 +55,21 @@ footer{margin-top:48px;color:var(--ter);font-size:12.5px}
 <body>
 <main>
   <h1>子对话栏：从整行改成浮层</h1>
-  <p class="lede">现在点开有子对话的标签，主标签下面会多出一整行（Row 2），整个对话往下挪 32 px。下面四套方案都改成<b>浮在内容上方</b>，标签栏始终只有一行；还没打开的子对话不再一个个排开，而是<b>收在浮层左边</b>，用一个小东西代表。每套都能直接点：数字徽标展开或收起，子标签可以拖动排序，键盘用 ↓ 进入浮层、← → 移动、↑ 回到父标签、Esc 收起。</p>
+  <p class="lede">现在点开有子对话的标签，主标签下面会多出一整行（Row 2），整个对话往下挪 32 px。下面几套方案都改成<b>浮在内容上方</b>，标签栏始终只有一行；还没打开的子对话不再一个个排开，而是<b>收在浮层左边</b>，用一个小东西代表。每套都能直接点：数字徽标展开或收起，子标签可以拖动排序，键盘用 ↓ 进入浮层、← → 移动、↑ 回到父标签、Esc 收起。</p>
 
   <div class="bar" id="g">
-    <span>四个原型一起切换：</span>
+    <span>所有原型一起切换：</span>
   </div>
+
+  <section class="v" id="e">
+    <div class="vh"><h2>E · 浅色灵动岛（B + A）</h2><span class="tag">选定的方向：B 的布局和头像堆叠，换成 A 的浅色毛玻璃</span><a href="e-glass-island.html">单独打开（带全部开关）→</a></div>
+    <div class="frame"><iframe src="e-glass-island.html?embed=1" title="方案 E 原型" loading="lazy"></iframe></div>
+    <div class="notes">
+      <div class="note"><h3>从 B 留下的</h3><p>整条小岛对着父标签居中，左边三个重叠的首字圆，状态画在外环上，鼠标移上去散开，点开是带状态文字的竖排菜单，超过三个显示「+N」。</p></div>
+      <div class="note"><h3>从 A 拿来的</h3><ul><li>表面换成和设置面板一样的毛玻璃：浅色模式是浅的，深色模式跟着变深，减少透明度时变实底。</li><li>顶上那根细线，对准父标签中间；小岛被推到边上时，细线还是指着父标签。开了项目组就换成项目色。</li><li>子标签用 A 的白底选中样式。</li></ul></div>
+      <div class="note"><h3 class="minus">还要注意</h3><ul><li>首字撞车的问题还在（两个「审」开头），头像只能当提示。</li><li>浅色底上头像外圈的分隔环要用实色，毛玻璃透出来的内容会让重叠处发花，原型里已经这样处理。</li></ul></div>
+    </div>
+  </section>
 
   <section class="v" id="a">
     <div class="vh"><h2>A · 悬浮胶囊</h2><span class="tag">挂在父标签下面的毛玻璃胶囊，未打开的收成左边的「+4」</span><a href="a-island.html">单独打开（带全部开关）→</a></div>
@@ -104,15 +114,15 @@ footer{margin-top:48px;color:var(--ter);font-size:12.5px}
   <h2 class="big">对比</h2>
   <p class="sub">「好 / 一般 / 差」是我自己的判断，依据是原型里的实际表现和 1280 px 宽窗口下的截图。</p>
   <div class="tbl"><table>
-    <thead><tr><th></th><th>A 悬浮胶囊</th><th>B 灵动岛</th><th>C 吊牌卡片</th><th>D 贴边面包屑</th></tr></thead>
+    <thead><tr><th></th><th>E 浅色灵动岛</th><th>A 悬浮胶囊</th><th>B 灵动岛</th><th>C 吊牌卡片</th><th>D 贴边面包屑</th></tr></thead>
     <tbody>
-      <tr><th>遮挡内容</th><td><span class="s g">好</span>36 px 高；展开未打开的也不变高，只变宽。</td><td><span class="s g">好</span>38 px 高；菜单展开时临时多挡一块。</td><td><span class="s b">差</span>平时 38 px，拉开抽屉到 200 px 左右。</td><td><span class="s m">一般</span>36 px，但收起后按钮仍一直挡着左上角。</td></tr>
-      <tr><th>拖拽</th><td><span class="s g">好</span>和现在 Row 2 一样横向拖，只在同一父级之间换位置。</td><td><span class="s g">好</span>同 A。未打开的在菜单里，不参与拖拽。</td><td><span class="s m">一般</span>已打开的能拖；网格里的未打开项要不要能拖进上面一行，还得定。</td><td><span class="s g">好</span>同 A。面包屑里的父对话不能拖。</td></tr>
-      <tr><th>键盘</th><td><span class="s g">好</span>一个 tab 停靠点，← → 走完计数胶囊和所有子标签。</td><td><span class="s m">一般</span>多一层菜单，要用 ↑ ↓ 和 Esc 进出。</td><td><span class="s m">一般</span>网格是二维的，← → 之外还得补 ↑ ↓。</td><td><span class="s g">好</span>一条线走到底，父对话也在这条线上。</td></tr>
-      <tr><th>和项目组颜色</th><td><span class="s g">好</span>连接线换成项目色，其余不变。</td><td><span class="s b">差</span>固定深色，加项目色会很花。</td><td><span class="s g">好</span>卡片顶边一条项目色。</td><td><span class="s m">一般</span>左边一道项目色竖线，但离项目组标签很远。</td></tr>
-      <tr><th>CodexHost Web</th><td colspan="4">浮层不再占行，所以 <code>data-rows="2"</code> 和总结小岛的 70 px / 102 px 偏移都可以去掉，小岛固定在 38 px。要处理的是浮层和右上角小岛撞车：A、B、C 跟着父标签走，父标签在右边时会压到小岛；D 固定在左边，不会。</td></tr>
-      <tr><th>CodexHost 桌面版</th><td colspan="4">跟 Web 同一套代码。注意两点：浮层要标 <code>-webkit-app-region:no-drag</code>，不然离标题栏太近时点不到；弹出的独立窗口只有一个对话，没有子对话浮层。</td></tr>
-      <tr><th>Codex 桌面版</th><td colspan="4">目前拿不到父子关系，标签从来不分组，四套方案都不会出现。将来如果能拿到，浮层不需要推开内容，比现在 Row 2 更好接（现在那边是写死的 40 px 内边距）。</td></tr>
+      <tr><th>遮挡内容</th><td><span class="s g">好</span>38 px 高，收起部分固定约 80 px 宽；菜单展开时临时多挡一块。</td><td><span class="s g">好</span>36 px 高；展开未打开的也不变高，只变宽。</td><td><span class="s g">好</span>38 px 高；菜单展开时临时多挡一块。</td><td><span class="s b">差</span>平时 38 px，拉开抽屉到 200 px 左右。</td><td><span class="s m">一般</span>36 px，但收起后按钮仍一直挡着左上角。</td></tr>
+      <tr><th>拖拽</th><td><span class="s g">好</span>和 B 一样：已打开的横向拖，未打开的在菜单里不参与。</td><td><span class="s g">好</span>和现在 Row 2 一样横向拖，只在同一父级之间换位置。</td><td><span class="s g">好</span>同 A。未打开的在菜单里，不参与拖拽。</td><td><span class="s m">一般</span>已打开的能拖；网格里的未打开项要不要能拖进上面一行，还得定。</td><td><span class="s g">好</span>同 A。面包屑里的父对话不能拖。</td></tr>
+      <tr><th>键盘</th><td><span class="s m">一般</span>同 B，多一层菜单，用 ↑ ↓ 和 Esc 进出。</td><td><span class="s g">好</span>一个 tab 停靠点，← → 走完计数胶囊和所有子标签。</td><td><span class="s m">一般</span>多一层菜单，要用 ↑ ↓ 和 Esc 进出。</td><td><span class="s m">一般</span>网格是二维的，← → 之外还得补 ↑ ↓。</td><td><span class="s g">好</span>一条线走到底，父对话也在这条线上。</td></tr>
+      <tr><th>和项目组颜色</th><td><span class="s g">好</span>细线换成项目色，浅色底不跟项目色打架。</td><td><span class="s g">好</span>连接线换成项目色，其余不变。</td><td><span class="s b">差</span>固定深色，加项目色会很花。</td><td><span class="s g">好</span>卡片顶边一条项目色。</td><td><span class="s m">一般</span>左边一道项目色竖线，但离项目组标签很远。</td></tr>
+      <tr><th>CodexHost Web</th><td colspan="5">浮层不再占行，所以 <code>data-rows="2"</code> 和总结小岛的 70 px / 102 px 偏移都可以去掉，小岛固定在 38 px。要处理的是浮层和右上角小岛撞车：A、B、C、E 跟着父标签走，父标签在右边时会压到小岛；D 固定在左边，不会。</td></tr>
+      <tr><th>CodexHost 桌面版</th><td colspan="5">跟 Web 同一套代码。注意两点：浮层要标 <code>-webkit-app-region:no-drag</code>，不然离标题栏太近时点不到；弹出的独立窗口只有一个对话，没有子对话浮层。</td></tr>
+      <tr><th>Codex 桌面版</th><td colspan="5">目前拿不到父子关系，标签从来不分组，这几套方案都不会出现。将来如果能拿到，浮层不需要推开内容，比现在 Row 2 更好接（现在那边是写死的 40 px 内边距）。</td></tr>
     </tbody>
   </table></div>
 
@@ -126,11 +136,11 @@ footer{margin-top:48px;color:var(--ter);font-size:12.5px}
 
   <h2 class="big">我的建议</h2>
   <div class="pick">
-    <p><b>首选 A。</b>它和现在的视觉最接近，平时挡得最少，键盘和拖拽基本能照搬 Row 2 的逻辑，改动范围最小。</p>
-    <p>A 的短板是子对话一多就变长。可以借 C 的做法补上：未打开的超过 6 个时，「+N」点开改成往下掉的网格面板，不再塞进胶囊里。B 好看但太跳，适合做成可选皮肤；D 适合以后在设置里给「不想被挡」的人当备选。</p>
+    <p><b>按你的选择走 E。</b>它保留了 B 的布局和收纳方式，外观回到和设置面板一致的毛玻璃，浅色深色都能跟上。键盘和拖拽可以照搬 Row 2，多出来的只有头像菜单这一层。</p>
+    <p>子对话特别多时，菜单会变得很长，可以借 C 的做法：未打开的超过 8 个，菜单换成两列网格。D 适合以后在设置里给「不想被挡」的人当备选。</p>
   </div>
 
-  <footer>原型文件都在这个文件夹里：<code>a-island.html</code>、<code>b-stack.html</code>、<code>c-card.html</code>、<code>d-dock.html</code>，共用 <code>shared/</code>。这里只是视觉稿，没动 <code>src/</code>。原型网址也能带参数，比如 <code>a-island.html?theme=dark&amp;amount=many&amp;stash=1</code>。</footer>
+  <footer>原型文件都在这个文件夹里：<code>e-glass-island.html</code>、<code>a-island.html</code>、<code>b-stack.html</code>、<code>c-card.html</code>、<code>d-dock.html</code>，共用 <code>shared/</code>。这里只是视觉稿，没动 <code>src/</code>。原型网址也能带参数，比如 <code>a-island.html?theme=dark&amp;amount=many&amp;stash=1</code>。</footer>
 </main>
 <script>
 (() => {
