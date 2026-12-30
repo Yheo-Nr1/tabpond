@@ -721,9 +721,9 @@
   // returns { key, name } when workspaceId is a non-empty real workspace ID (full ID preserved;
   // name may be '' if not yet known so an ID change immediately evicts stale membership while
   // rendering flat until labeled), null when workspaceId === null or a remote fallback container
-  // (explicitly no project), or undefined when unknown/blank.
+  // (explicitly no project), or undefined when unknown. Blank sessions also report workspaceId.
   function projectFromWebSession(session, workspaceNames) {
-    if (!session || session.isBlank || !isThread(session.id)) return undefined;
+    if (!session || !isThread(session.id)) return undefined;
     if (session.workspaceId === null) return null;
     if (typeof session.workspaceId !== 'string' || !session.workspaceId.trim()) return undefined;
     const wid = session.workspaceId.trim();
@@ -746,7 +746,7 @@
     return out;
   }
   // Group Row 1 main tabs by project in first-appearance order without mutating `tabs`.
-  // Tabs without a known project (including drafts and group chats) remain ungrouped.
+  // Group chats and tabs without a known project remain ungrouped.
   // Returns `{ blocks, visibleHeads }` where `visibleHeads` is the on-screen Row 1 tab order.
   function groupHeadsByProject(heads, allTabs, projectOf, isCollapsed, activeId, lineage) {
     const activeRoot = activeId ? rootOf(activeId, lineage) : '';
@@ -757,7 +757,7 @@
     }
     const blocks = [], byProject = new Map();
     for (const e of heads) {
-      const proj = e.tab?.draft || e.id.startsWith('group:') ? null : projectOf(e.id);
+      const proj = e.id.startsWith('group:') ? null : projectOf(e.id);
       if (!proj) {
         blocks.push({ kind: 'tab', entry: e });
         continue;
@@ -1102,8 +1102,7 @@
   function projectOf(id) {
     if (!isThread(id)) return null;
     const tab = tabById(id);
-    if (tab?.draft) return null;
-    const p = learnedProject.get(id);
+    const p = tab?.draft ? tab.draftProject : learnedProject.get(id);
     if (!p) return null;
     const name = projectNames.get(p.key) || p.name;
     return name ? { key: p.key, name } : null;
@@ -2159,14 +2158,23 @@
     lineage = lineageFrom(rows, tree, tabs, learned);
     active = id; release();
     const draft = tabs.find(t => t.draft);
-    if (draft && draft.id !== current) {
+    if (draft && current && !blank && !group && lastActive === draft.id && !tabs.some(t => t !== draft && t.id === current)) {
+      delete draft.draft; delete draft.draftProject; draft.id = current; draft.title = '';
+    } else if (draft && draft.id !== current) {
       if (current && blank && !blocked(current)) draft.id = current;
-      else if (current && !blank && !group && lastActive === draft.id && !tabs.some(t => t.id === current)) { delete draft.draft; draft.id = current; draft.title = ''; }
       else tabs.splice(tabs.indexOf(draft), 1);
     } else if (!draft && current && blank && !blocked(current) && !pending) tabs.push({ id: current, title: '', draft: true });
     lastActive = current;
     for (const t of tabs) {
-      if (t.draft) { t.status = ''; continue; }
+      if (t.draft) {
+        // A draft can be reused. Trust only its current workspace, never the last menu choice.
+        const project = wsLabels ? projectFromWebSession(session, projectNames) : null;
+        // The workspace can arrive one refresh after the draft. Reveal it in a folded group.
+        if (project?.name && (!t.draftProject?.name || project.key !== t.draftProject.key)) lastActiveRoot = scrolledTo = '';
+        t.draftProject = project;
+        t.status = '';
+        continue;
+      }
       if (isGroup(t.id) && groups.has(t.id) && gone.delete(t.id) && t.id === goneId) { hideGone(); id = active = appActive; }
       const info = tabInfo(t.id, rows, groups, session); if (!info) continue;
       t.title = info.title || t.title; if (info.agent && AGENT.test(info.agent)) t.agent = info.agent;

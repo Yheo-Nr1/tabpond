@@ -530,8 +530,10 @@ test('projectFromWebSession preserves full long IDs, treats workspaceId: null an
   // No sidebar label and no cwd -> returns { key, name: '' } so ID change evicts stale membership and renders flat until labeled.
   eq(m.projectFromWebSession({ id: 't4', workspaceId: 'ws-3', cwd: null, isBlank: false }, names),
     { key: 'ws-3', name: '' });
-  // Blank draft session -> undefined.
-  assert.equal(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names), undefined);
+  // Drafts have the same workspace metadata as saved sessions.
+  eq(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names),
+    { key: 'ws-1', name: 'My Workspace' });
+  assert.equal(m.projectFromWebSession({ id: 'draft-1', cwd: '/a/b', isBlank: true }, names), undefined);
 });
 
 test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual order for ⌘1-⌘9 and close-next, and summarize collapsed projects', () => {
@@ -552,7 +554,6 @@ test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual or
     ['a', { key: 'p1', name: 'alpha' }],
     ['d', { key: 'p1', name: 'alpha' }],
     ['group:r1', { key: 'p1', name: 'alpha' }],
-    ['draft-1', { key: 'p1', name: 'alpha' }],
   ]);
   const res = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, () => false, 'b', lineage);
   eq(tabs, snapshot);
@@ -945,6 +946,48 @@ test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-w
   } finally {
     dispose();
   }
+});
+
+test('Web drafts follow the active workspace without saving or passing it on to another thread', () => {
+  const key = 'ruoyu-horizontal-tabs:v1';
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    [key]: JSON.stringify(T('a', 'b')),
+    [key + ':prefs']: JSON.stringify({ groupByProject: true }),
+    [key + ':projects']: JSON.stringify({ beta: true }),
+  } });
+  addWebWorkspace(env, 'alpha', 'Alpha', T('a'));
+  addWebWorkspace(env, 'beta', 'Beta', T('b'));
+  const draft = { id: 'draft-1', isBlank: true, cwd: '/beta' };
+  env.setWebSession(draft);
+  const dispose = env.start();
+  try {
+    const list = env.doc.querySelector('.rt-list');
+    const update = session => {
+      env.setWebSession(session);
+      env.triggerWebChange();
+      env.triggerMutation();
+    };
+    const active = () => list.querySelector('.rt-active');
+    assert.equal(active().parentElement, list);
+    update({ ...draft, workspaceId: 'beta' });
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.equal(active().dataset.id, draft.id);
+    assert.equal(active().querySelector('.rt-open').getAttribute('aria-label'), 'New chat');
+    assert.deepEqual(ids(JSON.parse(env.store.get(key))), ['a', 'b']);
+    update({ ...draft, workspaceId: null });
+    assert.equal(active().parentElement, list);
+    update({ ...draft, id: 'draft-2', workspaceId: 'alpha' });
+    assert.equal(active().parentElement.dataset.project, 'alpha');
+    update({ id: 'saved', workspaceId: 'beta', isBlank: false, title: 'Sent' });
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.deepEqual(ids(JSON.parse(env.store.get(key))), ['a', 'b', 'saved']);
+    update({ ...draft, workspaceId: 'alpha' });
+    update({ id: 'a', workspaceId: 'alpha', isBlank: false });
+    assert.equal(list.querySelectorAll('.rt-item').length, 3);
+    update({ ...draft, workspaceId: 'alpha' });
+    update({ ...draft, workspaceId: 'alpha', isBlank: false, title: 'Sent in place' });
+    assert.equal(JSON.parse(env.store.get(key)).at(-1).title, 'Sent in place');
+  } finally { dispose(); }
 });
 
 test('Blocking 3 (Web): >300-char remote workspace IDs never collide, and remote fallback [hostId, null] stays ungrouped in DOM and API', () => {
