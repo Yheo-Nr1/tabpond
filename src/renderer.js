@@ -461,6 +461,19 @@
     const u = units[from], next = from < hi ? units[from + 1] : null, prev = from > lo ? units[from - 1] : null;
     return next ? next.left - u.left - u.width : prev ? u.left - prev.left - prev.width : 0;
   }
+  // Work in the row's reading direction, using only the layout measured at pickup.
+  // The leading edge must cross the neighbour's midpoint, even for a wide subtree.
+  function dragPreview(units, { from, lo, hi }, delta) {
+    const start = units[from], last = units[hi];
+    const left = Math.min(Math.max(start.left + delta, units[lo].left), last.left + last.width - start.width);
+    let to = lo;
+    for (let k = lo; k <= hi; k++) {
+      if (k === from) continue;
+      const mid = units[k].left + units[k].width / 2;
+      if (k < from ? left >= mid : left + start.width > mid) to++;
+    }
+    return { dx: left - start.left, to };
+  }
   // Same-row order for "Close tabs to the right": Row 1 has main tabs, Row 2 has the open group's subthreads.
   function rowOrder(entries, id) {
     const e = entries.find(x => x.id === id);
@@ -815,13 +828,17 @@
     const maxIndent = Math.max(basePad, Math.floor(barWidth - 26 - needed));
     return Math.max(basePad, Math.min(Math.round(desired), maxIndent));
   }
+  function subDragOffset({ width, desired, count, direction }, dx) {
+    const next = subIndent(width, desired + direction * dx, count);
+    return direction * (next - subIndent(width, desired, count));
+  }
   // ⌘1–⌘8 pick a main tab in Row 1 by position, ⌘9 the last main tab; expanding subthreads below never shifts them.
   function shortcutTarget(entries, digit) {
     const heads = entries.filter(e => e.head);
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent,
+    dragPlan, dragPreview, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, subDragOffset, shortcutTarget, urgent,
     DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
@@ -1793,6 +1810,7 @@
     return null;
   }
   function render() {
+    if (drag?.moved) return;  // Keep the measured units intact until the drop refresh.
     entries = shown(viewTabs, lineage, active, r => expanded[r] === true);
     const heads = entries.filter(e => e.head);
     const subs = entries.filter(e => !e.head);
@@ -1818,6 +1836,13 @@
     const visibleIds = new Set([...visibleHeads.map(e => e.id), ...subs.map(e => e.id)]);
     for (const [id, n] of nodes) if (!visibleIds.has(id)) { n.item.remove(); nodes.delete(id); }
     const nextSubRoot = subs[0]?.root || '';
+    const changedRoot = nextSubRoot !== subRoot;
+    if (changedRoot) {
+      for (const el of [subMark, subList]) {
+        settling.get(el)?.animation.cancel();
+        settling.delete(el);
+      }
+    }
     subRoot = nextSubRoot;
     const wasSubHidden = subBar.hidden;
     const titleOf = id => { const t = tabById(id); return t ? t.title || str.untitled : ''; };
@@ -1962,19 +1987,40 @@
       reveal(targetEl);
       if (subRoot && active !== subRoot) reveal(subAnchorEl(false));
     }
-    alignSub();    projMenuSync?.();
+    const anchor = alignSub();
+    // Opening a different thread can reveal Row 2 while its parent is still sliding.
+    // Join the same animation at its current time, including a moving project wrapper.
+    if (changedRoot && anchor) {
+      const slide = settling.get(anchor.headEl) || settling.get(anchor.headEl.parentElement);
+      if (slide) {
+        const dx = subDragOffset(anchor, slide.dx);
+        for (const el of [subMark, subList]) settle(el, dx, slide.animation);
+      }
+    }
+    projMenuSync?.();
   }
   let lastSubIndent = '';
-  function alignSub() {
+  function subAnchorLayout() {
     if (subBar.hidden || !subRoot) return;
     const headEl = subAnchorEl(false); if (!headEl) return;
-    const br = subBar.getBoundingClientRect(), pr = headEl.getBoundingClientRect();
-    if (!(br.width > 0) || !(pr.width > 0)) return;
+    const br = subBar.getBoundingClientRect();
+    if (!(br.width > 0) || !(headEl.offsetWidth > 0)) return;
+    // A refresh can land mid-animation. Read the slot, including its positioned project
+    // wrapper, so a temporary translation never becomes permanent Row 2 padding.
+    const parent = headEl.offsetParent;
+    const groupX = parent?.classList.contains('rt-proj-group') ? parent.offsetLeft : 0;
+    const left = list.getBoundingClientRect().left + groupX + headEl.offsetLeft - list.scrollLeft;
     const rtl = getComputedStyle(subBar).direction === 'rtl';
-    const offset = rtl ? br.right - pr.right : pr.left - br.left;
+    const offset = rtl ? br.right - left - headEl.offsetWidth : left - br.left;
     // +8px aligns the vertical stem of the └ branch directly under the parent tab's icon/label start.
-    const px = `${subIndent(br.width, offset + 8, subList.childElementCount)}px`;
+    return { root: subRoot, headEl, left, width: br.width, desired: offset + 8, count: subList.childElementCount, direction: rtl ? -1 : 1 };
+  }
+  function alignSub() {
+    if (drag?.moved) return;
+    const anchor = subAnchorLayout(); if (!anchor) return;
+    const px = `${subIndent(anchor.width, anchor.desired, anchor.count)}px`;
     if (px !== lastSubIndent) { lastSubIndent = px; subBar.style.setProperty('--rt-sub-indent', px); }
+    return anchor;
   }
   function reveal(item) {
     const box = item?.closest('.rt-list'); if (!box) return;
@@ -2290,14 +2336,52 @@
   // A tab must never stay stuck to the pointer, so a drag also ends when the release is missed:
   // the pointer comes back with no button down, pointer capture is lost, or the window loses focus.
   let drag = null;
+  const settling = new Map();
+  function settle(el, dx, syncWith) {
+    if (!el.isConnected || !el.animate || Math.abs(dx) < 0.5) return;
+    const animation = el.animate({ translate: [`${dx}px`, '0px'] },
+      { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+    if (syncWith?.currentTime != null) animation.currentTime = syncWith.currentTime;
+    settling.set(el, { animation, dx });
+    animation.onfinish = animation.oncancel = () => {
+      if (settling.get(el)?.animation !== animation) return;
+      settling.delete(el);
+      el.classList.remove('rt-lifted');
+    };
+  }
+  function stopSettling(next) {
+    // On a quick re-grab, let the neighbours start their next CSS transition where
+    // their previous drop animation was interrupted.
+    const carry = [];
+    if (next && settling.size) {
+      for (const [i, u] of next.units.entries()) {
+        if (i === next.from) continue;
+        for (const el of u.els) if (settling.has(el)) carry.push([el, getComputedStyle(el).translate]);
+      }
+    }
+    const affected = next && new Set(next.items);
+    for (const [el, { animation }] of settling) {
+      // A drag inside a project or Row 2 must not snap its moving container into place.
+      if (affected && !affected.has(el)) continue;
+      settling.delete(el);
+      animation.cancel();
+      el.classList.remove('rt-lifted');
+    }
+    if (carry.length) {
+      for (const [el, translate] of carry) el.style.translate = translate;
+      void bar.offsetWidth;  // Commit the starting values before .rt-reordering enables transitions.
+      next.to = -1;  // Retarget every neighbour even when the pointer hasn't crossed a midpoint.
+    }
+  }
   bar.addEventListener('pointerdown', e => {
     if (drag) endDrag(true);  // the release of the previous press never arrived
     // Ctrl-click is a right-click on macOS: leave it to the contextmenu handler.
     if (e.button !== 0 || e.ctrlKey || e.target.closest('.rt-close, .rt-kids, .rt-proj-head')) return;
     const item = e.target.closest('.rt-item'), rowList = item?.closest('.rt-list'); if (!item || !rowList) return;
     // Select on press, as browsers do; dragging still works from here.
+    const grabX = e.clientX - item.getBoundingClientRect().left;
     go(item.dataset.id);
-    drag = { id: item.dataset.id, item, list: rowList, pointerId: e.pointerId, startX: e.clientX, x: e.clientX, startY: e.clientY, y: e.clientY, moved: false };
+    drag = { grabX, id: item.dataset.id, item, list: rowList, pointerId: e.pointerId, startX: e.clientX, x: e.clientX, startY: e.clientY, y: e.clientY, moved: false };
     // Capture from the press on, so the release reaches us wherever the pointer is let go.
     try { bar.setPointerCapture(e.pointerId); } catch {}
   }, opts);
@@ -2624,34 +2708,59 @@
   }
   function startDrag() {
     const d = drag, plan = rowDragPlan(d);
-    if (!plan) return;
+    if (!plan || !d.item.isConnected) return;
+    const style = getComputedStyle(d.item.parentElement);
+    d.direction = style.direction === 'rtl' ? -1 : 1;
     const built = plan.units.map((ids, idx) => {
       const els = plan.blockEls ? [plan.blockEls[idx]].filter(Boolean) : ids.map(i => nodes.get(i)?.item).filter(Boolean);
       if (!els.length) return null;
       const left = Math.min(...els.map(el => el.offsetLeft)), right = Math.max(...els.map(el => el.offsetLeft + el.offsetWidth));
-      return { els, left, width: right - left };
+      return { els, left: d.direction === 1 ? left : -right, width: right - left };
     });
     if (built.some(u => !u)) return;
     d.moved = true; d.plan = plan; d.units = built;
     d.items = d.units.flatMap(u => u.els);
+    if (d.list === list && subRoot) {
+      d.sub = subAnchorLayout();
+      if (d.sub) d.items.push(subMark, subList);
+    }
     d.from = d.to = plan.from;
     const u = d.units[d.from];
     d.els = u.els; d.width = u.width;
-    d.min = d.units[plan.lo].left; d.end = d.units[plan.hi].left + d.units[plan.hi].width;
-    d.gap = unitGap(d.units, d.from, plan.lo, plan.hi);
+    // The margins around a project belong to the wrapper, not to a passing tab.
+    const gap = parseFloat(style.columnGap);
+    d.gap = Number.isFinite(gap) ? gap : unitGap(d.units, d.from, plan.lo, plan.hi);
+    // A leading project has no start margin. Its end margin gives us the normal
+    // spacing even while :first-child is in effect.
+    const firstOther = plan.blockEls?.[d.from === 0 ? 1 : 0];
+    d.projectMargin = firstOther?.classList.contains('rt-proj-group')
+      ? parseFloat(getComputedStyle(firstOther).marginInlineEnd) || 0 : 0;
     d.scroll0 = d.list.scrollLeft;
     // The titlebar is a window drag region: the system takes mouse events over it, and a
     // release there would never reach the page. Switch drag regions off until the drop.
     dom.mark(document.documentElement, 'dragging');
-    bar.classList.add('rt-reordering');
+    stopSettling(d);
+    const parent = d.item.parentElement;
+    if (settling.has(parent)) d.movingParent = parent;
     // A group that just opened stops fading in: the lifted tabs must show at full strength.
     for (const p of projNodes.values()) if (p.enterTimer) { clearTimeout(p.enterTimer); p.enterTimer = 0; p.wrap.classList.remove('rt-proj-entering'); }
-    for (const el of d.els) { el.classList.remove('rt-settle'); el.classList.add('rt-lifted'); }
+    for (const el of d.els) el.classList.add('rt-lifted');
+    bar.classList.add('rt-reordering');
+    // A quick re-grab can catch a tab between slots. Keep the same point under the pointer.
+    d.startX = d.item.getBoundingClientRect().left + d.grabX - parentTranslation(d);
     const edge = 36, step = () => {
       if (drag !== d) return;
       const r = d.list.getBoundingClientRect();
       const v = d.x < r.left + edge ? -(r.left + edge - d.x) : d.x > r.right - edge ? d.x - (r.right - edge) : 0;
-      if (v && d.list.scrollWidth > d.list.clientWidth) { d.list.scrollLeft += Math.max(-14, Math.min(14, v / 2.5)); dragUpdate(); }
+      const scrolling = v && d.list.scrollWidth > d.list.clientWidth;
+      if (scrolling) d.list.scrollLeft += Math.max(-14, Math.min(14, v / 2.5));
+      if (scrolling || d.movingParent) dragUpdate();
+      // Selection can change between the press and the drag threshold. Follow the
+      // actual slide of the other tab or its project, even with the pointer at rest.
+      if (d.sub && d.id !== d.sub.root) {
+        const dx = d.sub.headEl.getBoundingClientRect().left - d.sub.left;
+        subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, dx)}px`;
+      }
       d.raf = requestAnimationFrame(step);
     };
     d.raf = requestAnimationFrame(step);
@@ -2672,30 +2781,37 @@
     }
     if (out) ghost.style.transform = `translate(${Math.round(d.x + 12)}px, ${Math.round(d.y + 8)}px)`;
   }
+  // The pointer is in viewport coordinates, but the drag limits move with the container.
+  function parentTranslation(d) {
+    if (!d.movingParent) return 0;
+    if (!settling.has(d.movingParent)) { d.movingParent = null; return 0; }
+    return parseFloat(getComputedStyle(d.movingParent).translate) || 0;
+  }
   function dragUpdate() {
-    const d = drag, start = d.units[d.from].left, move = s => { for (const el of d.els) el.style.transform = s; };
+    const d = drag;
     if (d.out) {
-      move('');
-      if (d.to !== d.from) { d.to = d.from; d.units.forEach((u, k) => { if (k !== d.from) for (const el of u.els) el.style.transform = ''; }); }
+      for (const el of d.items) el.style.translate = '';
+      d.to = d.from;
       return;
     }
-    const left = Math.min(Math.max(start + d.x - d.startX + d.list.scrollLeft - d.scroll0, d.min), d.end - d.width);
-    move(`translateX(${left - start}px)`);
-    // Swap with a neighbour once the leading edge crosses its midpoint. Testing the dragged tab's
-    // centre instead never reaches the last slot: the clamp stops it exactly on the last midpoint.
-    let to = d.plan.lo;
-    d.units.forEach((u, k) => {
-      if (k < d.plan.lo || k > d.plan.hi || k === d.from) return;
-      const mid = u.left + u.width / 2;
-      if (k < d.from ? left >= mid : left + d.width > mid) to++;
-    });
+    const scroll = d.list.scrollLeft - d.scroll0;
+    const parentX = parentTranslation(d);
+    const { dx, to } = dragPreview(d.units, d.plan, d.direction * (d.x - d.startX + scroll - parentX));
+    const move = d.direction * dx;
+    for (const el of d.els) el.style.translate = `${move}px`;
+    // Row 2 sits outside the scrolling list. Move its contents together and leave the
+    // background and border in place. The drop refresh commits the new indentation.
+    if (d.sub && d.id === d.sub.root) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move + parentX - scroll)}px`;
     if (to === d.to) return;
     d.to = to;
     const shift = d.width + d.gap;
+    // Gaining or losing the leading margin shifts the rest of the row as well.
+    const margin = ((to === 0) - (d.from === 0)) * d.projectMargin;
     d.units.forEach((u, k) => {
       if (k === d.from) return;
-      const s = d.from < k && k <= to ? -shift : to <= k && k < d.from ? shift : 0;
-      for (const el of u.els) el.style.transform = s ? `translateX(${s}px)` : '';
+      const crossed = d.from < k && k <= to ? -shift : to <= k && k < d.from ? shift : 0;
+      const s = d.direction * (crossed + margin);
+      for (const el of u.els) el.style.translate = s ? `${s}px` : '';
     });
   }
   function endDrag(commit) {
@@ -2711,7 +2827,9 @@
     bar.classList.remove('rt-detaching'); ghost.hidden = true;
     unmark(document.documentElement, 'dragging');
     const moved = commit && d.to !== d.from;
-    const before = d.els.map(el => el.getBoundingClientRect().left);
+    // A neighbour may still be sliding. Record each unit as painted, including project
+    // wrappers (never their children too) and each member of a Row 2 subtree.
+    const before = d.items.map(el => el.getBoundingClientRect().left);
     if (moved) {
       if (d.plan.kind === 'member') {
         const res = dropMember(tabs, viewTabs, lineage, d.plan, d.to, subOrder);
@@ -2719,24 +2837,20 @@
       } else {
         tabs = arrange(applyDrop(tabs, lineage, d.plan, d.to), lineage);
       }
-      syncView(); persist();
     }
-    else {
-      // Cancelled or dropped in place: let the others slide back.
-      d.items.forEach(it => { if (!d.els.includes(it)) it.classList.add('rt-settle'); });
-    }
+    // Only .rt-reordering transitions translate. Remove it before clearing the preview
+    // so the one refresh below measures the final slots without any residual motion.
     bar.classList.remove('rt-reordering');
-    // After a move the new DOM order matches where the others already sit, so they snap invisibly.
-    d.items.forEach(it => { it.style.transform = ''; });
-    render();
-    // Slide the dropped tabs from under the pointer into their slots.
-    d.els.forEach((el, i) => { el.style.transform = `translateX(${before[i] - el.getBoundingClientRect().left}px)`; });
-    d.els[0]?.offsetWidth;
-    for (const el of d.els) { el.classList.add('rt-settle'); el.style.transform = ''; }
-    // A plain click on the same tab within the settle time must not leave it looking lifted.
-    const done = () => d.items.forEach(it => { if (!(drag?.moved && drag.els?.includes(it))) it.classList.remove('rt-settle', 'rt-lifted'); });
-    setTimeout(done, 260);
+    for (const el of d.items) el.style.translate = '';
     refresh();
+    if (!detach && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      const offsets = d.items.map((el, i) => before[i] - el.getBoundingClientRect().left);
+      d.items.forEach((el, i) => {
+        if ((el === subMark || el === subList) && d.sub.root !== subRoot) return;
+        settle(el, offsets[i]);
+      });
+    }
+    for (const el of d.els) if (!settling.has(el)) el.classList.remove('rt-lifted');
     if (detach) popout(d.id, { x: d.sx, y: d.sy });
   }
   bar.addEventListener('auxclick', e => {
@@ -2823,6 +2937,7 @@
     if (disposed) return;
     disposed = true;
     if (drag) cancelAnimationFrame(drag.raf); drag = null;
+    stopSettling();
     for (const p of projNodes.values()) clearTimeout(p.enterTimer);
     clearInterval(interval); clearInterval(subWatch); clearTimeout(timer); clearTimeout(subEnterTimer);
     observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); toneWatch.disconnect(); resized.disconnect(); abort.abort();
