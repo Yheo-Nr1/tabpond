@@ -549,7 +549,15 @@
       restKeys.splice(at, 0, movedRoot);
       return restKeys.flatMap(r => groups.get(r) || []);
     }
-    const now = units.slice(plan.lo, plan.hi + 1).flat(), moving = new Set(now);
+    // A plan from visiblePlan permutes only the units on screen; they go back into the slots they
+    // came from, so a hidden unit between subtrees of different sizes stays where it was.
+    let full = units, lo = plan.lo, hi = plan.hi;
+    if (plan.all) {
+      full = plan.all.slice();
+      plan.slots.forEach((at, k) => { full[at] = units[k]; });
+      lo = plan.allLo; hi = plan.allHi;
+    }
+    const now = full.slice(lo, hi + 1).flat(), moving = new Set(now);
     const byId = new Map(tabs.map(t => [t.id, t]));
     let k = 0;
     return [...groups.values()].flat().map(t => moving.has(t.id) ? byId.get(now[k++]) : t);
@@ -833,7 +841,8 @@
     if (!plan) return null;
     const keep = plan.units.map((u, i) => i).filter(i => i === plan.from || plan.units[i].some(isShown));
     const inRange = keep.map((i, k) => (i >= plan.lo && i <= plan.hi ? k : -1)).filter(k => k >= 0);
-    return { ...plan, units: keep.map(i => plan.units[i]), from: keep.indexOf(plan.from), lo: inRange[0], hi: inRange[inRange.length - 1] };
+    return { ...plan, units: keep.map(i => plan.units[i]), from: keep.indexOf(plan.from), lo: inRange[0], hi: inRange[inRange.length - 1],
+      all: plan.units, slots: keep, allLo: plan.lo, allHi: plan.hi };
   }
   // ⌘1–⌘8 pick a main tab in Row 1 by position, ⌘9 the last main tab; expanding subthreads below never shifts them.
   function shortcutTarget(entries, digit) {

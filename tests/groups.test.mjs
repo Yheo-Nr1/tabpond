@@ -575,7 +575,8 @@ test('visiblePlan drags a Row 2 tab only past tabs on screen; stacked ones keep 
   // b (with b1) and c are opened, a is stacked out of sight.
   const shown = new Set(['b', 'b1', 'c', 'd']);
   const vis = m.visiblePlan(plan, id => shown.has(id));
-  eq(vis, { kind: 'member', units: [['b', 'b1'], ['c'], ['d']], from: 2, lo: 0, hi: 2 });
+  const core = v => ({ kind: v.kind, units: v.units, from: v.from, lo: v.lo, hi: v.hi });
+  eq(core(vis), { kind: 'member', units: [['b', 'b1'], ['c'], ['d']], from: 2, lo: 0, hi: 2 });
   // Dropping d first on screen puts it before b; the stacked a stays where it was.
   const tabs = ['R', 'b', 'b1', 'c', 'd'].map(id => ({ id }));
   const view = ['R', 'a', 'b', 'b1', 'c', 'd'].map(id => ({ id }));
@@ -583,8 +584,32 @@ test('visiblePlan drags a Row 2 tab only past tabs on screen; stacked ones keep 
   eq(res.subOrder.R, ['a', 'd', 'b', 'b1', 'c']);
   eq(res.tabs.map(t => t.id), ['R', 'd', 'b', 'b1', 'c']);
   // The dragged unit always stays in the plan, even when it is the only one on screen.
-  eq(m.visiblePlan(plan, () => false), { kind: 'member', units: [['d']], from: 0, lo: 0, hi: 0 });
+  eq(core(m.visiblePlan(plan, () => false)), { kind: 'member', units: [['d']], from: 0, lo: 0, hi: 0 });
   assert.equal(m.visiblePlan(null, () => true), null);
+});
+
+test('visiblePlan moves whole subtrees: a hidden unit between subtrees of different sizes keeps its slot', () => {
+  const lineage = new Map([['A', 'R'], ['A1', 'A'], ['X', 'R'], ['B', 'R']]);
+  const entries = [{ id: 'R', head: true, root: 'R' }, ...['A', 'A1', 'X', 'B'].map(id => ({ id, root: 'R', head: false }))];
+  const view = ['R', 'A', 'A1', 'X', 'B'].map(id => ({ id }));
+  const tabs = ['R', 'A', 'A1', 'B'].map(id => ({ id }));
+  const onScreen = id => id !== 'X';
+  // B before A: the stacked X stays in the middle slot.
+  const left = m.visiblePlan(m.dragPlan(entries, 'B', lineage), onScreen);
+  eq(left.units, [['A', 'A1'], ['B']]);
+  const res = m.dropMember(tabs, view, lineage, left, 0, {});
+  eq(res.subOrder.R, ['B', 'X', 'A', 'A1']);
+  eq(res.tabs.map(t => t.id), ['R', 'B', 'A', 'A1']);
+  // A (with A1) after B: same, the other way round.
+  const right = m.visiblePlan(m.dragPlan(entries, 'A', lineage), onScreen);
+  const back = m.dropMember(tabs, view, lineage, right, 1, {});
+  eq(back.subOrder.R, ['B', 'X', 'A', 'A1']);
+  eq(back.tabs.map(t => t.id), ['R', 'B', 'A', 'A1']);
+  // Starting from B, X, A, A1: A back in front leaves X between them again.
+  const view2 = ['R', 'B', 'X', 'A', 'A1'].map(id => ({ id }));
+  const entries2 = [{ id: 'R', head: true, root: 'R' }, ...['B', 'X', 'A', 'A1'].map(id => ({ id, root: 'R', head: false }))];
+  const again = m.dropMember(['R', 'B', 'A', 'A1'].map(id => ({ id })), view2, lineage, m.visiblePlan(m.dragPlan(entries2, 'A', lineage), onScreen), 0, {});
+  eq(again.subOrder.R, ['A', 'A1', 'X', 'B']);
 });
 
 test('styles cover the subthread island, its stack, one-shot animation and the summary island offsets', () => {
