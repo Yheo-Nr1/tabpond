@@ -1316,7 +1316,7 @@ test('Dropping mid-slide starts both tabs at their painted positions and clears 
         return { left: slot + dx, width: 100 };
       };
       el.animate = frames => {
-        const animation = { frames };
+        const animation = { frames, cancel() { this.cancelled = true; } };
         animations.set(el, animation);
         return animation;
       };
@@ -1330,11 +1330,29 @@ test('Dropping mid-slide starts both tabs at their painted positions and clears 
     eq(list.children.map(el => el.dataset.id), ['b', 'a']);
     eq(animations.get(a).frames.translate, ['-22px', '0px']);
     eq(animations.get(b).frames.translate, ['72px', '0px']);
-    for (const el of [a, b]) {
-      assert.equal(el.style.translate, '');
-      animations.get(el).onfinish();
-      assert.ok(!el.classList.contains('rt-lifted'));
-    }
+    assert.equal(a.style.translate, '');
+    assert.equal(b.style.translate, '');
+
+    // Grab A again while B still has 51px to travel. Its old finish handler must
+    // neither drop the new lift nor snap B to the end of the interrupted slide.
+    const old = [...animations.values()];
+    a.setRect({ left: 102 });
+    b.setRect({ left: 0 });
+    env.setComputed({ translate: '51px' });
+    const writes = [];
+    Object.defineProperty(b.style, 'translate', {
+      get() { return writes.at(-1); }, set(value) { writes.push(value); },
+    });
+    send('pointerdown', 112);
+    send('pointermove', 91);
+    assert.ok(old.every(animation => animation.cancelled));
+    assert.deepEqual(writes, ['51px', '']);
+    for (const animation of old) animation.onfinish();
+    assert.ok(a.classList.contains('rt-lifted'));
+    send('pointercancel', 91);
+    eq(list.children.map(el => el.dataset.id), ['b', 'a']);
+    animations.get(a).onfinish();
+    assert.ok(!a.classList.contains('rt-lifted'));
   } finally { dispose(); }
 });
 

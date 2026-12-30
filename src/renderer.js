@@ -2319,12 +2319,26 @@
   // the pointer comes back with no button down, pointer capture is lost, or the window loses focus.
   let drag = null;
   const settling = new Map();
-  function stopSettling() {
+  function stopSettling(next) {
+    // On a quick re-grab, let the neighbours start their next CSS transition where
+    // their previous drop animation was interrupted.
+    const carry = [];
+    if (next && settling.size) {
+      for (const [i, u] of next.units.entries()) {
+        if (i === next.from) continue;
+        for (const el of u.els) if (settling.has(el)) carry.push([el, getComputedStyle(el).translate]);
+      }
+    }
     for (const [el, animation] of settling) {
       animation.cancel();
       el.classList.remove('rt-lifted');
     }
     settling.clear();
+    if (carry.length) {
+      for (const [el, translate] of carry) el.style.translate = translate;
+      void bar.offsetWidth;  // Commit the starting values before .rt-reordering enables transitions.
+      next.to = -1;  // Retarget every neighbour even when the pointer hasn't crossed a midpoint.
+    }
   }
   bar.addEventListener('pointerdown', e => {
     if (drag) endDrag(true);  // the release of the previous press never arrived
@@ -2661,7 +2675,7 @@
   }
   function startDrag() {
     const d = drag, plan = rowDragPlan(d);
-    if (!plan) return;
+    if (!plan || !d.item.isConnected) return;
     const style = getComputedStyle(d.item.parentElement);
     d.direction = style.direction === 'rtl' ? -1 : 1;
     const built = plan.units.map((ids, idx) => {
@@ -2687,7 +2701,7 @@
     // The titlebar is a window drag region: the system takes mouse events over it, and a
     // release there would never reach the page. Switch drag regions off until the drop.
     dom.mark(document.documentElement, 'dragging');
-    stopSettling();
+    stopSettling(d);
     // A group that just opened stops fading in: the lifted tabs must show at full strength.
     for (const p of projNodes.values()) if (p.enterTimer) { clearTimeout(p.enterTimer); p.enterTimer = 0; p.wrap.classList.remove('rt-proj-entering'); }
     for (const el of d.els) el.classList.add('rt-lifted');
@@ -2778,7 +2792,7 @@
         const animation = el.animate({ translate: [`${offsets[i]}px`, '0px'] },
           { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
         settling.set(el, animation);
-        animation.onfinish = () => {
+        animation.onfinish = animation.oncancel = () => {
           if (settling.get(el) !== animation) return;
           settling.delete(el);
           el.classList.remove('rt-lifted');
