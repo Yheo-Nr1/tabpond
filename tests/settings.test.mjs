@@ -1559,20 +1559,22 @@ function projectDrag(t, { rtl = false, reduced = false } = {}) {
   const list = env.doc.querySelector('.rt-list'), [group, a, c] = list.children;
   const [, b, q] = group.children;
   b.offsetParent = q.offsetParent = group;
-  const row = env.doc.querySelector('.rt-sub'), [mark, subs] = row.children;
+  // Row 2 is the island: positioned in the bar, 200px wide here.
+  const row = env.doc.querySelector('.rt-sub');
+  env.doc.querySelector('#ruoyu-chat-tabs').setRect({ left: 0, width: 920 });
   list.setRect({ left: 10, width: 900 });
-  row.setRect({ left: 0, width: 920 });
+  row.setRect({ left: 0, width: 200 });
   group.setRect({ left: rtl ? 640 : 0, width: 260 });
   b.setRect({ left: rtl ? 102 : 58, width: 100 });
   q.setRect({ left: rtl ? 0 : 160, width: 100 });
   a.setRect({ left: rtl ? 534 : 266, width: 100 });
   c.setRect({ left: rtl ? 432 : 368, width: 100 });
   env.triggerMutation();
-  return { env, list, group, a, b, q, c, row, mark, subs };
+  return { env, list, group, a, b, q, c, row };
 }
 
 test('A project settles as one block even when a member is grabbed mid-slide', t => {
-  const { env, list, group, a, b, c, row, mark, subs } = projectDrag(t);
+  const { env, list, group, a, b, c, row } = projectDrag(t);
   const frames = [];
   const slide = { currentTime: 36, cancel() { this.cancelled = true; } };
   group.getBoundingClientRect = () => ({ left: list.children[0] === a ? 106 : group.style.translate ? 37 : 0 });
@@ -1590,19 +1592,18 @@ test('A project settles as one block even when a member is grabbed mid-slide', t
 
   env.setComputed({ translate: '-50px', columnGap: '2px' });
   const joined = [];
-  for (const el of [mark, subs]) el.animate = frames => {
+  row.animate = frames => {
     const animation = { frames, cancel() { this.cancelled = true; } };
     joined.push(animation);
     return animation;
   };
   pointer(b, 'down', 130);
-  eq(joined.map(anim => [anim.frames.translate, anim.currentTime]), [
-    [['-69px', '0px'], 36], [['-69px', '0px'], 36],
-  ]);
+  // The island joins its parent's slide at the same point in time.
+  eq(joined.map(anim => [anim.frames.translate, anim.currentTime]), [[['-69px', '0px'], 36]]);
   pointer(b, 'move', 150);
   assert.ok(!slide.cancelled);
-  assert.ok(joined.every(anim => anim.cancelled), 'direct dragging takes over Row 2');
-  assert.equal(subs.style.translate, '-30px');
+  assert.ok(joined.every(anim => anim.cancelled), 'direct dragging takes over the island');
+  assert.equal(row.style.translate, '-30px');
   assert.equal(b.style.translate, '20px');
   // The container advances 12px while the pointer stays put.
   env.setComputed({ translate: '-38px' });
@@ -1637,34 +1638,34 @@ test('Reduced motion skips drop animations when a project returns to first place
 
 for (const rtl of [false, true]) {
   test(`Row 2 follows a parent dragged inside its project (${rtl ? 'RTL' : 'LTR'})`, t => {
-    const { env, list, b, q, group, row, mark, subs } = projectDrag(t, { rtl });
+    const { env, list, b, q, group, row } = projectDrag(t, { rtl });
     const sign = rtl ? -1 : 1;
-    // Offset from the leading edge = 10px list inset + 58px inside the group + 8px.
-    assert.equal(row.style['--rt-sub-indent'], '76px');
+    // The 200px island is centred under B: B starts at 10px list inset + its place in the group.
+    assert.equal(row.style['--rt-sub-x'], rtl ? '702px' : '18px');
+    assert.equal(row.style['--rt-sub-tether'], '100px');
     const start = b.offsetLeft + 20;
     pointer(b, 'down', start);
     pointer(b, 'move', start + sign * 70);
     assert.equal(b.style.translate, sign * 70 + 'px');
     assert.equal(q.style.translate, -sign * 102 + 'px');
-    assert.equal(subs.style.translate, sign * 70 + 'px');
-    assert.equal(mark.style.translate, subs.style.translate);
+    assert.equal(row.style.translate, sign * 70 + 'px');
     list.scrollLeft = sign * 10;
     pointer(b, 'move', start + sign * 70);
     assert.equal(b.style.translate, sign * 80 + 'px');
-    assert.equal(subs.style.translate, sign * 70 + 'px', 'Row 2 does not inherit Row 1 scroll');
+    assert.equal(row.style.translate, sign * 70 + 'px', 'the island does not inherit Row 1 scroll');
     b.setRect({ left: q.offsetLeft });
     pointer(b, 'up', start + sign * 70);
     assert.equal(group.children[2], b);
-    assert.equal(row.style['--rt-sub-indent'], '168px');
-    assert.equal(mark.style.translate, '');
-    assert.equal(subs.style.translate, '');
+    // Row 1 is still scrolled by 10px, so B's new slot sits 10px further toward the start.
+    assert.equal(row.style['--rt-sub-x'], rtl ? '610px' : '110px');
+    assert.equal(row.style.translate, '');
     env.frame();
-    assert.equal(subs.style.translate, '');
+    assert.equal(row.style.translate, '');
   });
 }
 
 test('A session change before pickup lets Row 2 follow a neighbouring project through the drop', t => {
-  const { env, group, a, b, row, mark, subs } = projectDrag(t);
+  const { env, group, a, b, row } = projectDrag(t);
   pointer(a, 'down', 300);
   assert.ok(row.hidden);
   // The host first confirms A, then switches back to B before the drag starts.
@@ -1678,17 +1679,14 @@ test('A session change before pickup lets Row 2 follow a neighbouring project th
   // The project has moved only 37px. Track its painted position while the pointer rests.
   b.getBoundingClientRect = () => ({ left: 10 + 58 + 37 });
   env.frame();
-  assert.equal(mark.style.translate, '37px');
-  assert.equal(subs.style.translate, '37px');
+  assert.equal(row.style.translate, '37px');
   const slides = [];
-  for (const el of [mark, subs]) {
-    el.getBoundingClientRect = () => ({ left: parseFloat(row.style['--rt-sub-indent']) + (parseFloat(el.style.translate) || 0) });
-    el.animate = frames => { slides.push(frames.translate); return { cancel() {} }; };
-  }
+  row.getBoundingClientRect = () => ({ left: parseFloat(row.style['--rt-sub-x']) + (parseFloat(row.style.translate) || 0) });
+  row.animate = frames => { slides.push(frames.translate); return { cancel() {} }; };
   group.setRect({ left: 106 });
   pointer(a, 'up', 20);
-  assert.equal(row.style['--rt-sub-indent'], '182px');
-  eq(slides, [['-69px', '0px'], ['-69px', '0px']]);
+  assert.equal(row.style['--rt-sub-x'], '124px');
+  eq(slides, [['-69px', '0px']]);
 });
 
 test('Dropping mid-slide starts both tabs at their painted positions and clears the preview', () => {
@@ -1795,5 +1793,153 @@ test('An idle project menu writes nothing on re-render, so the page observer can
     for (let i = 0; i < 5; i++) env.triggerMutation();
     assert.equal(menu.hidden, false);
     assert.equal(writes, 0);
+  } finally { dispose(); }
+});
+
+test('Subthread island (Web): unopened subthreads wait in the stack, keyboard reaches it, and its menu opens one', () => {
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Opened child', parent: 'p1' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  addWebWorkspace(env, 'ws-a', 'Alpha', [
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Opened child', parent: 'p1' },
+    { id: 's2', title: 'Review styles', parent: 'p1' },
+    { id: 's3', title: 'check layout', parent: 'p1' },
+  ]);
+  env.setWebSession({ id: 's1', title: 'Opened child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    const stash = subBar.querySelector('.rt-stash');
+    const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+    assert.equal(subBar.hidden, false);
+    assert.equal(bar.dataset.rows, '2');
+    // The two unopened ones are in Row 2's list but stacked away; the stack shows their initials.
+    const items = subBar.querySelectorAll('.rt-item');
+    const byId = id => items.find(i => i.dataset.id === id);
+    assert.ok(byId('s2').classList.contains('rt-stashed'));
+    assert.ok(byId('s3').classList.contains('rt-stashed'));
+    assert.ok(!byId('s1').classList.contains('rt-stashed'));
+    assert.equal(stash.hidden, false);
+    eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['R', 'C']);
+    assert.match(stash.getAttribute('aria-label'), /2/);
+    assert.equal(subBar.querySelector('.rt-sub-sep').hidden, false);
+    // Keyboard: ArrowDown from the parent lands on the opened subthread, ArrowLeft reaches the stack,
+    // ArrowRight comes back, ArrowUp returns to the parent.
+    const parentOpen = bar.querySelector('.rt-list').querySelectorAll('.rt-open').find(b => b.dataset.id === 'p1');
+    parentOpen.focus();
+    parentOpen.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    const s1Open = byId('s1').querySelector('.rt-open');
+    assert.ok(env.doc.activeElement === s1Open);
+    s1Open.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+    assert.ok(env.doc.activeElement === stash);
+    assert.equal(stash.tabIndex, 0);
+    assert.equal(s1Open.tabIndex, -1);
+    stash.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true });
+    assert.ok(env.doc.activeElement === s1Open);
+    s1Open.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+    stash.dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
+    assert.ok(env.doc.activeElement === parentOpen);
+    // Pressing the stack lists the unopened subthreads; picking one opens it.
+    stash.click();
+    assert.equal(menu.hidden, false);
+    assert.equal(stash.getAttribute('aria-expanded'), 'true');
+    const picks = menu.querySelectorAll('.rt-menu-thread');
+    eq(picks.map(b => b.textContent), ['Review styles', 'check layout']);
+    picks[0].click();
+    assert.equal(menu.hidden, true);
+    assert.equal(stash.getAttribute('aria-expanded'), 'false');
+    assert.ok(env.navCalls.includes('s2'));
+    assert.ok(!byId('s2').classList.contains('rt-stashed'));
+    eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['C']);
+  } finally { dispose(); }
+});
+
+test('Subthread island (Web): an open stack menu follows the list by id, keeps focus, and the stack hands focus on when it empties', () => {
+  const kids = ['s2', 's3', 's4', 's5', 's6'];
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Opened child', parent: 'p1' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  const grp = addWebWorkspace(env, 'ws-a', 'Alpha', [
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Opened child', parent: 'p1' },
+    ...kids.map(id => ({ id, title: 'Task ' + id, parent: 'p1' })),
+  ]);
+  const row = id => grp.querySelectorAll('[data-row-key]').find(r => r.getAttribute('data-row-key') === 'session:' + id);
+  const rename = (id, title) => { row(id).querySelector('[data-session-title]').textContent = title; env.triggerMutation(); };
+  // A thread leaves the stack when it is opened (here: shown by the app).
+  const drop = id => {
+    env.setWebSession({ id, title: 'Task ' + id, workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+    env.triggerWebChange(); env.triggerMutation();
+  };
+  env.setWebSession({ id: 's1', title: 'Opened child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const stash = bar.querySelector('.rt-stash');
+    const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+    const picks = () => menu.querySelectorAll('.rt-menu-thread');
+    const ids = () => picks().map(b => b.dataset.id);
+    stash.click();
+    assert.equal(menu.hidden, false);
+    assert.equal(menu.dataset.kind, 'stash');
+    eq(ids(), kids);
+    picks()[0].dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    const s3Btn = picks()[1];
+    assert.ok(env.doc.activeElement === s3Btn);
+    // A title past the stack's three bubbles, then one inside them: the menu stays open and updates.
+    rename('s6', 'Renamed six');
+    assert.equal(menu.hidden, false);
+    assert.equal(picks().find(b => b.dataset.id === 's6').textContent, 'Renamed six');
+    rename('s2', 'Renamed two');
+    assert.equal(menu.hidden, false);
+    assert.equal(picks()[0].textContent, 'Renamed two');
+    assert.ok(env.doc.activeElement === s3Btn);
+    // The focused thread leaves the stack: the menu drops it and focus moves to its neighbour.
+    drop('s3');
+    assert.equal(menu.hidden, false);
+    eq(ids(), ['s2', 's4', 's5', 's6']);
+    assert.ok(env.doc.activeElement === picks()[1]);
+    assert.match(menu.querySelector('.rt-menu-head').textContent, /4/);
+    // A button drawn before its thread left opens nothing.
+    const stale = picks().find(b => b.dataset.id === 's5');
+    drop('s5');
+    stale.click();
+    assert.ok(!env.navCalls.includes('s5'));
+    assert.equal(menu.hidden, true);
+    // A press on the stack that closes its menu does not reopen it with its click.
+    stash.click();
+    assert.equal(menu.hidden, false);
+    stash.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 7, bubbles: true });
+    assert.equal(menu.hidden, true);
+    stash.click();
+    assert.equal(menu.hidden, true);
+    // Esc then an immediate press opens it again: nothing is swallowed by time.
+    stash.click();
+    assert.equal(menu.hidden, false);
+    picks()[0].dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    assert.equal(menu.hidden, true);
+    stash.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 8, bubbles: true });
+    stash.click();
+    assert.equal(menu.hidden, false);
+    picks()[0].dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    // The stack empties while it has focus: focus goes to the subthread on screen.
+    drop('s2'); drop('s4');
+    assert.equal(stash.hidden, false);
+    stash.focus();
+    drop('s6');
+    assert.equal(stash.hidden, true);
+    const s6Open = bar.querySelectorAll('.rt-open').find(b => b.dataset.id === 's6');
+    assert.ok(env.doc.activeElement === s6Open);
+    assert.equal(s6Open.tabIndex, 0);
   } finally { dispose(); }
 });

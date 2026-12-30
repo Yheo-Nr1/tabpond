@@ -3,29 +3,56 @@
 #ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs{--rt-fg:var(--color-text-primary-ghost,#1f2328);--rt-muted:var(--color-text-secondary-ghost,#1f23287e);--rt-hover:var(--color-background-primary-ghost-hover,#1f23280e);--rt-line:var(--color-border,#1f232814);--rt-ring:var(--color-ring,#0969da);--rt-ease:var(--ease-enter-snappy,cubic-bezier(.22,1,.36,1));--rt-t-press:90ms;--rt-t-fast:150ms;--rt-t-med:220ms;--rt-active-bg:light-dark(color-mix(in srgb,var(--rt-fg) 7.5%,var(--rt-bg,#fff)),rgb(255 255 255/.13));--rt-active-in-group:light-dark(rgb(255 255 255/.93),rgb(255 255 255/.15));--rt-active-edge:light-dark(rgb(0 0 0/.07),rgb(255 255 255/.12));--rt-active-drop:light-dark(rgb(0 0 0/.07),rgb(0 0 0/.32));--rt-close-hover:color-mix(in srgb,var(--rt-fg) 11%,transparent);--rt-menu-bg:color-mix(in srgb,var(--rt-bg,Canvas) 88%,transparent);--rt-solid:light-dark(#fff,#1e1e1e);--rt-label2:light-dark(color-mix(in srgb,var(--rt-fg) 72%,transparent),var(--rt-muted));--rt-menu-blur:blur(20px) saturate(180%);font-optical-sizing:auto;-webkit-font-smoothing:antialiased}
 :is(.dark,[data-theme="dark"]) :is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs):not([data-tone]),:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs)[data-tone=dark]{color-scheme:dark}
 :is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs)[data-tone=light]{color-scheme:light}
-#ruoyu-chat-tabs{--rt-gk-line:100%;--rt-gk-band:8%;--rt-gk-hover:12%;--rt-gk-anc:14%;--rt-gk-head:18%;--rt-gk-headh:22%;--rt-gk-headc:22%}
+#ruoyu-chat-tabs{--rt-main-h:39px;--rt-island-h:34px;--rt-sub-band:46px;--rt-gk-line:100%;--rt-gk-band:8%;--rt-gk-hover:12%;--rt-gk-anc:14%;--rt-gk-head:18%;--rt-gk-headh:22%;--rt-gk-headc:22%}
 :is(.dark,[data-theme="dark"]) #ruoyu-chat-tabs:not([data-tone]),#ruoyu-chat-tabs[data-tone=dark]{--rt-gk-line:72%;--rt-gk-band:12%;--rt-gk-hover:17%;--rt-gk-anc:19%;--rt-gk-head:20%;--rt-gk-headh:24%;--rt-gk-headc:24%}
 /* Project colors: the nine Chrome tab-group hues as Apple system colors. --rt-gc draws the line,
    swatch and tints; --rt-gc-ink is the label on its tint, dark enough (light) or light enough (dark) to read. */
-:is(.rt-proj-group,.rt-swatch)[data-color=grey]{--rt-gc:light-dark(#8e8e93,#98989d);--rt-gc-ink:light-dark(#5b5b60,#c7c7cc)}
-:is(.rt-proj-group,.rt-swatch)[data-color=blue]{--rt-gc:light-dark(#007aff,#0a84ff);--rt-gc-ink:light-dark(#0054bf,#7cb8ff)}
-:is(.rt-proj-group,.rt-swatch)[data-color=red]{--rt-gc:light-dark(#ff3b30,#ff453a);--rt-gc-ink:light-dark(#ad1009,#ff9b94)}
-:is(.rt-proj-group,.rt-swatch)[data-color=yellow]{--rt-gc:light-dark(#ffcc00,#ffd60a);--rt-gc-ink:light-dark(#8a5a00,#ffdf41)}
-:is(.rt-proj-group,.rt-swatch)[data-color=green]{--rt-gc:light-dark(#34c759,#30d158);--rt-gc-ink:light-dark(#18742f,#6fe38b)}
-:is(.rt-proj-group,.rt-swatch)[data-color=pink]{--rt-gc:light-dark(#ff2d55,#ff375f);--rt-gc-ink:light-dark(#a80d32,#ff90a8)}
-:is(.rt-proj-group,.rt-swatch)[data-color=purple]{--rt-gc:light-dark(#af52de,#bf5af2);--rt-gc-ink:light-dark(#7c34a8,#d9a1ff)}
-:is(.rt-proj-group,.rt-swatch)[data-color=cyan]{--rt-gc:light-dark(#30b0c7,#40c8e0);--rt-gc-ink:light-dark(#0b6b7d,#76deef)}
-:is(.rt-proj-group,.rt-swatch)[data-color=orange]{--rt-gc:light-dark(#ff9500,#ff9f0a);--rt-gc-ink:light-dark(#a14700,#ffc369)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=grey]{--rt-gc:light-dark(#8e8e93,#98989d);--rt-gc-ink:light-dark(#5b5b60,#c7c7cc)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=blue]{--rt-gc:light-dark(#007aff,#0a84ff);--rt-gc-ink:light-dark(#0054bf,#7cb8ff)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=red]{--rt-gc:light-dark(#ff3b30,#ff453a);--rt-gc-ink:light-dark(#ad1009,#ff9b94)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=yellow]{--rt-gc:light-dark(#ffcc00,#ffd60a);--rt-gc-ink:light-dark(#8a5a00,#ffdf41)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=green]{--rt-gc:light-dark(#34c759,#30d158);--rt-gc-ink:light-dark(#18742f,#6fe38b)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=pink]{--rt-gc:light-dark(#ff2d55,#ff375f);--rt-gc-ink:light-dark(#a80d32,#ff90a8)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=purple]{--rt-gc:light-dark(#af52de,#bf5af2);--rt-gc-ink:light-dark(#7c34a8,#d9a1ff)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=cyan]{--rt-gc:light-dark(#30b0c7,#40c8e0);--rt-gc-ink:light-dark(#0b6b7d,#76deef)}
+:is(.rt-proj-group,.rt-swatch,.rt-sub)[data-color=orange]{--rt-gc:light-dark(#ff9500,#ff9f0a);--rt-gc-ink:light-dark(#a14700,#ffc369)}
 #ruoyu-chat-tabs{position:fixed;z-index:45;display:flex;flex-direction:column;box-sizing:border-box;border-bottom:1px solid var(--rt-line);color:var(--rt-fg);font:430 13px/18px var(--font-sans,-apple-system,BlinkMacSystemFont,sans-serif);letter-spacing:-.006em;-webkit-app-region:no-drag;overflow:hidden;user-select:none;-webkit-user-select:none;--rt-band:color-mix(in srgb,var(--rt-fg) 4%,transparent)}
 #ruoyu-chat-tabs *{-webkit-user-drag:none}
 #ruoyu-chat-tabs[hidden]{display:none!important}
 #ruoyu-chat-tabs .rt-row{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;min-width:0}
-#ruoyu-chat-tabs .rt-main{height:39px;padding:0 10px 0 12px}
-#ruoyu-chat-tabs .rt-sub{height:32px;padding:0 10px 0 var(--rt-sub-indent,14px);padding-inline:var(--rt-sub-indent,14px) 10px;background:color-mix(in srgb,var(--rt-fg) 2%,transparent);border-top:1px solid color-mix(in srgb,var(--rt-line) 55%,transparent);transform-origin:top center}
+#ruoyu-chat-tabs .rt-main{height:var(--rt-main-h);padding:0 10px 0 12px}
+/* Subthread groups: Row 2 is an island floating under its parent tab. The bar keeps a band clear below
+   its main row while the island shows, so the island never covers the conversation's first message. */
+#ruoyu-chat-tabs[data-rows="2"]{padding-bottom:var(--rt-sub-band);border-bottom-color:transparent;overflow:clip;overflow-clip-margin:24px}
+#ruoyu-chat-tabs[data-rows="2"] .rt-main{box-shadow:inset 0 -1px 0 var(--rt-line)}
+#ruoyu-chat-tabs .rt-sub{--rt-island-bg:color-mix(in srgb,var(--rt-bg,Canvas) 84%,transparent);--rt-island-blur:blur(20px) saturate(180%);--rt-ava-bg:color-mix(in srgb,var(--rt-fg) 9%,var(--rt-bg,Canvas));--rt-ava-sep:var(--rt-bg,Canvas);position:absolute;z-index:2;top:calc(var(--rt-main-h) + (var(--rt-sub-band) - var(--rt-island-h)) / 2);left:var(--rt-sub-x,10px);gap:2px;width:auto;max-width:calc(100% - 20px);height:var(--rt-island-h);padding:0 4px;border:.5px solid var(--rt-line);border-radius:calc(var(--rt-island-h) / 2);background:var(--rt-island-bg);-webkit-backdrop-filter:var(--rt-island-blur);backdrop-filter:var(--rt-island-blur);box-shadow:0 1px 2px rgb(0 0 0/.06),0 6px 18px rgb(0 0 0/.12),inset 0 .5px 0 rgb(255 255 255/.14);transform-origin:var(--rt-sub-tether,50%) top}
+:is(.dark,[data-theme="dark"]) #ruoyu-chat-tabs:not([data-tone]) .rt-sub,#ruoyu-chat-tabs[data-tone=dark] .rt-sub{box-shadow:0 1px 2px rgb(0 0 0/.3),0 8px 22px rgb(0 0 0/.42),inset 0 .5px 0 rgb(255 255 255/.08)}
 #ruoyu-chat-tabs .rt-sub[hidden]{display:none!important}
-#ruoyu-chat-tabs .rt-sub.rt-sub-enter{animation:rt-sub-in 180ms var(--rt-ease)}
-@keyframes rt-sub-in{from{opacity:0;transform:translateY(-4px)}}
-#ruoyu-chat-tabs .rt-sub-mark{flex:none;width:8px;height:10px;transform:translateY(-2px);border:0 solid color-mix(in srgb,var(--rt-fg) 28%,transparent);border-inline-start-width:1.5px;border-bottom-width:1.5px;border-end-start-radius:3px}
+#ruoyu-chat-tabs .rt-sub.rt-sub-enter{animation:rt-sub-in 200ms var(--rt-ease)}
+@keyframes rt-sub-in{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+/* A short tether from the main row to the island, pointing at the parent tab; the project's colour when grouped. */
+#ruoyu-chat-tabs .rt-sub::before{content:'';position:absolute;top:-6.5px;left:var(--rt-sub-tether,50%);width:2px;height:6px;margin-left:-1px;border-radius:1px;background:var(--rt-ring);opacity:.55;pointer-events:none}
+#ruoyu-chat-tabs .rt-sub[data-color]::before{background:var(--rt-gc);opacity:.85}
+#ruoyu-chat-tabs .rt-sub .rt-list{flex:0 1 auto}
+#ruoyu-chat-tabs .rt-sub .rt-item.rt-child{flex:0 0 auto;min-width:64px;max-width:200px;height:26px;padding-inline:9px 3px;border-radius:13px}
+#ruoyu-chat-tabs .rt-sub .rt-item.rt-active{background:var(--rt-active-in-group);box-shadow:0 .5px 1.5px var(--rt-active-drop),0 0 0 .5px var(--rt-active-edge)}
+#ruoyu-chat-tabs .rt-sub .rt-item.rt-stashed{display:none}
+/* The stack: subthreads not opened yet, as overlapping bubbles with the title's first letter, ringed in
+   their state colour. They fan out on hover; pressing the stack lists them all. */
+#ruoyu-chat-tabs .rt-stash{flex:none;display:inline-flex;align-items:center;height:26px;padding:0 6px 0 3px;border-radius:13px;transition:background-color var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-press) ease-out}
+#ruoyu-chat-tabs :is(.rt-stash,.rt-sub-sep)[hidden]{display:none}
+#ruoyu-chat-tabs .rt-stash:hover,#ruoyu-chat-tabs .rt-stash[aria-expanded=true]{background:var(--rt-hover)}
+#ruoyu-chat-tabs .rt-stash:active{transform:scale(.96)}
+#ruoyu-chat-tabs .rt-stash:focus-visible{border-radius:13px}
+#ruoyu-chat-tabs .rt-ava{position:relative;flex:none;display:grid;place-items:center;width:22px;height:22px;margin-inline-start:-5px;border-radius:50%;background:var(--rt-ava-bg);color:var(--rt-fg);font-size:10.5px;line-height:1;font-weight:600;box-shadow:0 0 0 2px var(--rt-ava-sep),inset 0 0 0 1.5px var(--rt-ava-ring,transparent);transition:margin-inline-start var(--rt-t-med) var(--rt-ease)}
+#ruoyu-chat-tabs .rt-ava:first-child{margin-inline-start:0}
+#ruoyu-chat-tabs .rt-stash:is(:hover,:focus-visible,[aria-expanded=true]) .rt-ava:not(:first-child){margin-inline-start:3px}
+#ruoyu-chat-tabs .rt-ava[data-state=done]{--rt-ava-ring:var(--color-text-info-ghost-hover,#0169cc)}
+#ruoyu-chat-tabs .rt-ava[data-state=waiting]{--rt-ava-ring:var(--color-text-warning,#e8a317)}
+#ruoyu-chat-tabs .rt-ava[data-state=error]{--rt-ava-ring:var(--color-text-danger,#e5484d)}
+#ruoyu-chat-tabs .rt-ava[data-state=running]::after{content:'';position:absolute;inset:-1px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--rt-muted);animation:rt-spin .9s linear infinite}
+#ruoyu-chat-tabs .rt-stash-more{flex:none;padding-inline:6px 1px;color:var(--rt-muted);font-size:11px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+#ruoyu-chat-tabs .rt-sub-sep{flex:none;width:1px;height:16px;margin-inline:3px;background:var(--rt-line)}
 #ruoyu-chat-tabs .rt-list{position:relative;display:flex;align-items:center;gap:2px;min-width:0;flex:1;height:100%;overflow-x:auto;scrollbar-width:none}
 #ruoyu-chat-tabs .rt-list::-webkit-scrollbar{display:none}
 #ruoyu-chat-tabs .rt-item{position:relative;display:flex;align-items:center;flex:0 1 200px;min-width:84px;height:28px;padding:0 3px 0 10px;border-radius:var(--radius-md,10px);color:var(--rt-label2);cursor:default;transition:background-color var(--rt-t-fast) var(--rt-ease),color var(--rt-t-fast) var(--rt-ease),opacity var(--rt-t-fast) var(--rt-ease),box-shadow var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-press) ease-out}
@@ -44,12 +71,12 @@
 #ruoyu-chat-tabs .rt-item:not(.rt-active):not(:hover) .rt-agent{opacity:.85}
 #ruoyu-chat-tabs .rt-label{overflow:hidden;text-overflow:ellipsis}
 /* Thread state, as the Codex sidebar shows it: done is its blue unread dot, running its spinner. */
-#ruoyu-chat-tabs .rt-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--color-text-info-ghost-hover,#0169cc)}
-#ruoyu-chat-tabs .rt-dot[data-state=waiting]{background:var(--color-text-warning,#e8a317)}
-#ruoyu-chat-tabs .rt-dot[data-state=error]{background:var(--color-text-danger,#e5484d)}
-#ruoyu-chat-tabs .rt-dot[data-state=running]{width:11px;height:11px;box-sizing:border-box;background:none;border:1.5px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;animation:rt-spin .9s linear infinite}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--color-text-info-ghost-hover,#0169cc)}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-dot[data-state=waiting]{background:var(--color-text-warning,#e8a317)}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-dot[data-state=error]{background:var(--color-text-danger,#e5484d)}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-dot[data-state=running]{width:11px;height:11px;box-sizing:border-box;background:none;border:1.5px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;animation:rt-spin .9s linear infinite}
 @keyframes rt-spin{to{transform:rotate(360deg)}}
-#ruoyu-chat-tabs .rt-dot[hidden]{display:none}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-dot[hidden]{display:none}
 #ruoyu-chat-tabs .rt-close{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;color:var(--rt-muted);opacity:0;transition:opacity var(--rt-t-fast) var(--rt-ease),background-color var(--rt-t-fast) var(--rt-ease),color var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-press) ease-out}
 #ruoyu-chat-tabs .rt-item:hover .rt-close,#ruoyu-chat-tabs .rt-active .rt-close,#ruoyu-chat-tabs .rt-close:focus-visible{opacity:1}
 #ruoyu-chat-tabs .rt-close:hover{background:var(--rt-close-hover);color:var(--rt-fg)}
@@ -142,10 +169,16 @@
 #ruoyu-chat-tabs-prefs .rt-select-wrap .rt-chev{position:absolute;inset-inline-end:7px;pointer-events:none;color:var(--rt-muted)}
 /* Context menu (tabs & project headers): Apple translucent floating layer anchored to pointer. */
 #ruoyu-chat-tabs-menu{position:fixed;z-index:1000;min-width:180px;padding:5px;box-sizing:border-box;border-radius:12px;border:1px solid var(--rt-line);background:var(--rt-menu-bg);-webkit-backdrop-filter:var(--rt-menu-blur);backdrop-filter:var(--rt-menu-blur);color:var(--rt-fg);box-shadow:0 2px 6px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.18),inset 0 .5px 0 rgb(255 255 255/.14);font:430 13px/18px var(--font-sans,-apple-system,BlinkMacSystemFont,sans-serif);user-select:none;-webkit-user-select:none;-webkit-app-region:no-drag;opacity:0;transform:scale(.96);transition:opacity var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-fast) var(--rt-ease)}
+#ruoyu-chat-tabs-menu[data-kind=stash]{max-height:calc(100dvh - 8px);overflow-y:auto;overscroll-behavior:contain}
 #ruoyu-chat-tabs-menu.rt-menu-open{opacity:1;transform:none}
 #ruoyu-chat-tabs-menu[hidden]{display:none}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch){display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:5px 10px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:default;transition:background-color 110ms var(--rt-ease),color 110ms var(--rt-ease),transform var(--rt-t-press) ease-out}
 #ruoyu-chat-tabs-menu .rt-chevron{color:var(--rt-muted)}
+#ruoyu-chat-tabs-menu .rt-menu-head{padding:4px 10px 5px;color:var(--rt-muted);font-size:11.5px;line-height:16px}
+#ruoyu-chat-tabs-menu button.rt-menu-thread{justify-content:flex-start;gap:8px;max-width:320px}
+#ruoyu-chat-tabs-menu .rt-menu-thread .rt-dot:not([data-state=running]){margin-inline:2.5px}
+#ruoyu-chat-tabs-menu .rt-menu-thread .rt-dot[hidden]{display:block;visibility:hidden}
+#ruoyu-chat-tabs-menu .rt-menu-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch):is(:hover,:focus-visible,.rt-expanded):not(:disabled){background:var(--rt-hover);outline:none}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch):active:not(:disabled){transform:scale(.985)}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch):disabled{color:var(--rt-muted)}
@@ -166,7 +199,7 @@
 [data-cx-chatgpt-codex-tabs-dragging],[data-cx-chatgpt-codex-tabs-dragging] *{-webkit-app-region:no-drag!important}
 /* Codex desktop app only (reports no subthread lineage, so the bar is always one 40px row there). */
 [data-cx-chatgpt-codex-tabs-space]{padding-top:40px!important;box-sizing:border-box!important}
-@media(prefers-reduced-motion:reduce){#ruoyu-chat-tabs *,#ruoyu-chat-tabs-prefs *,#ruoyu-chat-tabs-menu *{transition:none!important}#ruoyu-chat-tabs .rt-sub,#ruoyu-chat-tabs .rt-proj-group.rt-proj-entering .rt-item{animation:none!important}#ruoyu-chat-tabs .rt-dot[data-state=running]{animation:none;border-right-color:currentColor}#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{transform:none!important;transition:opacity 150ms ease!important}#ruoyu-chat-tabs .rt-proj-group::after{transform:none!important;transition:opacity 150ms ease!important}#ruoyu-chat-tabs .rt-proj-group.rt-proj-collapsed::after{opacity:0}}
-@media(prefers-reduced-transparency:reduce){#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-solid);--rt-prefs-blur:none;background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none}#ruoyu-chat-tabs-menu{--rt-menu-bg:var(--rt-solid);--rt-menu-blur:none;background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none}#ruoyu-chat-tabs-ghost{background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1}}
-@media(prefers-contrast:more){#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{--rt-prefs-bg:var(--rt-solid);--rt-prefs-blur:none;--rt-menu-bg:var(--rt-solid);--rt-menu-blur:none;background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:color-mix(in srgb,var(--rt-fg) 35%,transparent)}#ruoyu-chat-tabs-ghost{background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:color-mix(in srgb,var(--rt-fg) 35%,transparent);opacity:1}#ruoyu-chat-tabs .rt-proj-group:not(.rt-proj-collapsed){box-shadow:inset 0 0 0 1px var(--rt-gc,#636366)}#ruoyu-chat-tabs .rt-item.rt-active{box-shadow:inset 0 0 0 1.5px var(--rt-fg)}}
-@media(forced-colors:active){#ruoyu-chat-tabs .rt-active{outline:1px solid Highlight}#ruoyu-chat-tabs .rt-ancestor-active{outline:1px dashed Highlight}#ruoyu-chat-tabs .rt-discovered{border:1px dashed GrayText}#ruoyu-chat-tabs .rt-sub{border-top:1px solid CanvasText}#ruoyu-chat-tabs .rt-kids,#ruoyu-chat-tabs .rt-proj-group,#ruoyu-chat-tabs .rt-proj-head{border:1px solid ButtonText}#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost{border:1px solid CanvasText;background:Canvas}#ruoyu-chat-tabs-menu .rt-swatch{forced-color-adjust:none}#ruoyu-chat-tabs-menu .rt-swatch::before{box-shadow:inset 0 0 0 1px CanvasText}#ruoyu-chat-tabs-menu .rt-swatch[aria-checked=true]{outline:2px solid Highlight}#ruoyu-chat-tabs-prefs .rt-switch{border:1px solid ButtonText}#ruoyu-chat-tabs-prefs .rt-switch:checked{background:Highlight}#ruoyu-chat-tabs-prefs .rt-switch::after{background:ButtonText}}
+@media(prefers-reduced-motion:reduce){#ruoyu-chat-tabs *,#ruoyu-chat-tabs-prefs *,#ruoyu-chat-tabs-menu *{transition:none!important}#ruoyu-chat-tabs .rt-sub,#ruoyu-chat-tabs .rt-proj-group.rt-proj-entering .rt-item{animation:none!important}#ruoyu-chat-tabs .rt-dot[data-state=running],#ruoyu-chat-tabs-menu .rt-dot[data-state=running]{animation:none;border-right-color:currentColor}#ruoyu-chat-tabs .rt-ava[data-state=running]::after{animation:none;border-right-color:var(--rt-muted)}#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{transform:none!important;transition:opacity 150ms ease!important}#ruoyu-chat-tabs .rt-proj-group::after{transform:none!important;transition:opacity 150ms ease!important}#ruoyu-chat-tabs .rt-proj-group.rt-proj-collapsed::after{opacity:0}}
+@media(prefers-reduced-transparency:reduce){#ruoyu-chat-tabs .rt-sub{--rt-island-bg:var(--rt-solid);--rt-island-blur:none;--rt-ava-sep:var(--rt-solid)}#ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--rt-solid);--rt-prefs-blur:none;background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none}#ruoyu-chat-tabs-menu{--rt-menu-bg:var(--rt-solid);--rt-menu-blur:none;background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none}#ruoyu-chat-tabs-ghost{background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1}}
+@media(prefers-contrast:more){#ruoyu-chat-tabs .rt-sub{--rt-island-bg:var(--rt-solid);--rt-island-blur:none;--rt-ava-sep:var(--rt-solid);border-color:color-mix(in srgb,var(--rt-fg) 35%,transparent)}#ruoyu-chat-tabs .rt-ava{box-shadow:0 0 0 2px var(--rt-ava-sep),inset 0 0 0 1px var(--rt-fg),inset 0 0 0 2.5px var(--rt-ava-ring,transparent)}#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu{--rt-prefs-bg:var(--rt-solid);--rt-prefs-blur:none;--rt-menu-bg:var(--rt-solid);--rt-menu-blur:none;background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:color-mix(in srgb,var(--rt-fg) 35%,transparent)}#ruoyu-chat-tabs-ghost{background:var(--rt-solid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:color-mix(in srgb,var(--rt-fg) 35%,transparent);opacity:1}#ruoyu-chat-tabs .rt-proj-group:not(.rt-proj-collapsed){box-shadow:inset 0 0 0 1px var(--rt-gc,#636366)}#ruoyu-chat-tabs .rt-item.rt-active{box-shadow:inset 0 0 0 1.5px var(--rt-fg)}}
+@media(forced-colors:active){#ruoyu-chat-tabs .rt-active{outline:1px solid Highlight}#ruoyu-chat-tabs .rt-ancestor-active{outline:1px dashed Highlight}#ruoyu-chat-tabs .rt-discovered{border:1px dashed GrayText}#ruoyu-chat-tabs .rt-sub{border:1px solid CanvasText;background:Canvas}#ruoyu-chat-tabs .rt-ava{border:1px solid CanvasText}#ruoyu-chat-tabs .rt-stash[aria-expanded=true]{outline:1px solid Highlight}#ruoyu-chat-tabs .rt-kids,#ruoyu-chat-tabs .rt-proj-group,#ruoyu-chat-tabs .rt-proj-head{border:1px solid ButtonText}#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost{border:1px solid CanvasText;background:Canvas}#ruoyu-chat-tabs-menu .rt-swatch{forced-color-adjust:none}#ruoyu-chat-tabs-menu .rt-swatch::before{box-shadow:inset 0 0 0 1px CanvasText}#ruoyu-chat-tabs-menu .rt-swatch[aria-checked=true]{outline:2px solid Highlight}#ruoyu-chat-tabs-prefs .rt-switch{border:1px solid ButtonText}#ruoyu-chat-tabs-prefs .rt-switch:checked{background:Highlight}#ruoyu-chat-tabs-prefs .rt-switch::after{background:ButtonText}}

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>子对话浮层方案</title>
+<style>
+@font-face{font-family:"Proto CG";font-weight:400;src:local("Century Gothic"),local("CenturyGothic"),url("file:///Applications/Microsoft%20Excel.app/Contents/Resources/DFonts/Century%20Gothic.ttf")}
+@font-face{font-family:"Proto CG";font-weight:600 700;src:local("Century Gothic Bold"),local("CenturyGothic-Bold"),url("file:///Applications/Microsoft%20Excel.app/Contents/Resources/DFonts/Century%20Gothic%20Bold.ttf")}
+:root{color-scheme:light;--bg:light-dark(#f4f4f6,#0f0f10);--card:light-dark(#fff,#1a1a1b);--fg:light-dark(#111318,#ececed);--muted:light-dark(#5d6268,#a0a4a9);--ter:light-dark(#8a8f94,#75797e);--line:light-dark(#00000014,#ffffff17);--hover:light-dark(#2631480f,#ffffff12);--ring:light-dark(#4176e6,#6f9bff);--good:light-dark(#18742f,#6fe38b);--bad:light-dark(#ad1009,#ff9b94);--mid:light-dark(#8a5a00,#ffd36b)}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 14px/1.65 "Proto CG","PingFang SC",-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1240px;margin:0 auto;padding:40px 24px 80px}
+h1{margin:0;font-size:26px;line-height:1.3;letter-spacing:-.01em}
+.lede{max-width:760px;margin:10px 0 0;color:var(--muted)}
+.lede b{color:var(--fg);font-weight:600}
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:24px -24px 0;padding:10px 24px;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.seg{display:inline-flex;align-items:center;gap:6px}
+.seg .o{display:inline-flex;padding:2px;border-radius:8px;background:var(--hover)}
+.seg button{font:inherit;height:24px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:default}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 .5px 1.5px rgb(0 0 0/.14)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+section.v{margin-top:40px}
+.vh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.vh h2{margin:0;font-size:19px;letter-spacing:-.01em}
+.vh .tag{color:var(--muted)}
+.vh a{margin-inline-start:auto;color:var(--ring);text-decoration:none;font-size:13px}
+.vh a:hover{text-decoration:underline}
+.frame{margin-top:12px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 .5px var(--line),0 8px 28px rgb(0 0 0/.1);background:var(--card)}
+.frame iframe{display:block;width:100%;height:440px;border:0}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}
+.note{padding:14px 16px;border-radius:12px;background:var(--card);box-shadow:0 0 0 .5px var(--line)}
+.note h3{margin:0 0 6px;font-size:13px;font-weight:600}
+.note h3.plus{color:var(--good)}.note h3.minus{color:var(--bad)}
+.note ul{margin:0;padding-inline-start:18px}
+.note li+li{margin-top:4px}
+.note p{margin:0}
+h2.big{margin:56px 0 4px;font-size:21px}
+.sub{margin:0 0 14px;color:var(--muted)}
+.tbl{overflow-x:auto;border-radius:12px;background:var(--card);box-shadow:0 0 0 .5px var(--line)}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:880px}
+th,td{padding:11px 14px;text-align:start;vertical-align:top;border-top:1px solid var(--line)}
+thead th{border-top:0;font-weight:600;font-size:12.5px;color:var(--muted);white-space:nowrap}
+tbody th{font-weight:600;white-space:nowrap}
+td .s{display:inline-block;min-width:3.2em;margin-inline-end:4px;font-weight:600}
+.s.g{color:var(--good)}.s.m{color:var(--mid)}.s.b{color:var(--bad)}
+.base{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 5px;border-radius:5px;background:var(--hover)}
+.pick{margin-top:14px;padding:16px 18px;border-radius:12px;background:color-mix(in srgb,var(--ring) 9%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ring) 25%,transparent)}
+.pick p{margin:0}.pick p+p{margin-top:8px}
+footer{margin-top:48px;color:var(--ter);font-size:12.5px}
+@media(max-width:640px){main{padding:24px 16px 60px}.bar{margin-inline:-16px;padding-inline:16px}.frame iframe{height:380px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>子对话栏：从整行改成浮层</h1>
+  <p class="lede">现在点开有子对话的标签，主标签下面会多出一整行（Row 2），整个对话往下挪 32 px。下面几套方案都改成<b>浮在内容上方</b>，标签栏始终只有一行；还没打开的子对话不再一个个排开，而是<b>收在浮层左边</b>，用一个小东西代表。每套都能直接点：数字徽标展开或收起，子标签可以拖动排序，键盘用 ↓ 进入浮层、← → 移动、↑ 回到父标签、Esc 收起。</p>
+
+  <div class="bar" id="g">
+    <span>所有原型一起切换：</span>
+  </div>
+
+  <section class="v" id="e">
+    <div class="vh"><h2>E · 浅色灵动岛（B + A）</h2><span class="tag">选定的方向：B 的布局和头像堆叠，换成 A 的浅色毛玻璃</span><a href="e-glass-island.html">单独打开（带全部开关）→</a></div>
+    <div class="frame"><iframe src="e-glass-island.html?embed=1" title="方案 E 原型" loading="lazy"></iframe></div>
+    <div class="notes">
+      <div class="note"><h3>从 B 留下的</h3><p>整条小岛对着父标签居中，左边三个重叠的首字圆，状态画在外环上，鼠标移上去散开，点开是带状态文字的竖排菜单，超过三个显示「+N」。</p></div>
+      <div class="note"><h3>从 A 拿来的</h3><ul><li>表面换成和设置面板一样的毛玻璃：浅色模式是浅的，深色模式跟着变深，减少透明度时变实底。</li><li>顶上那根细线，对准父标签中间；小岛被推到边上时，细线还是指着父标签。开了项目组就换成项目色。</li><li>子标签用 A 的白底选中样式。</li></ul></div>
+      <div class="note"><h3 class="minus">还要注意</h3><ul><li>首字撞车的问题还在（两个「审」开头），头像只能当提示。</li><li>浅色底上头像外圈的分隔环要用实色，毛玻璃透出来的内容会让重叠处发花，原型里已经这样处理。</li></ul></div>
+    </div>
+  </section>
+
+  <section class="v" id="a">
+    <div class="vh"><h2>A · 悬浮胶囊</h2><span class="tag">挂在父标签下面的毛玻璃胶囊，未打开的收成左边的「+4」</span><a href="a-island.html">单独打开（带全部开关）→</a></div>
+    <div class="frame"><iframe src="a-island.html?embed=1" title="方案 A 原型" loading="lazy"></iframe></div>
+    <div class="notes">
+      <div class="note"><h3>收起的样子</h3><p>一颗计数胶囊：最多叠三个状态点（按紧急程度排，红 › 橙 › 运行 › 绿），后面跟「+4」。点一下，未打开的就地展开在同一条胶囊里，虚线框表示还没打开，再点「收起」合上。</p></div>
+      <div class="note"><h3 class="plus">好处</h3><ul><li>离父标签最近，一眼能看出这串属于谁；左边那根细线把两者连起来。</li><li>样式跟现在的设置面板、右键菜单是同一套毛玻璃，放进产品里不突兀。</li><li>开了项目组时，细线换成项目色。</li></ul></div>
+      <div class="note"><h3 class="minus">代价</h3><ul><li>展开未打开的子对话后胶囊会变很长，已打开的被挤到右边，子对话一多就得横向滚动。</li><li>父标签靠右时胶囊会被推回左边，跟父标签对不齐。</li></ul></div>
+    </div>
+  </section>
+
+  <section class="v" id="b">
+    <div class="vh"><h2>B · 灵动岛</h2><span class="tag">居中的深色小岛，未打开的叠成一串圆形首字</span><a href="b-stack.html">单独打开（带全部开关）→</a></div>
+    <div class="frame"><iframe src="b-stack.html?embed=1" title="方案 B 原型" loading="lazy"></iframe></div>
+    <div class="notes">
+      <div class="note"><h3>收起的样子</h3><p>三个重叠的小圆，写着标题第一个字，状态画在圆圈外环上（运行中是转圈）。鼠标移上去三个圆会散开；点开是一张竖排菜单，带状态文字，选一个就打开。超过三个时末尾显示「+N」。</p></div>
+      <div class="note"><h3 class="plus">好处</h3><ul><li>辨识度最高，浅色深色下都是深色，浮在白底内容上很醒目。</li><li>收起部分只占约 70 px，再多子对话也不会撑宽。</li><li>菜单是竖排，长标题和状态都放得下。</li></ul></div>
+      <div class="note"><h3 class="minus">代价</h3><ul><li>深色小岛跟 CodexHost 的界面语言差得最远，也接不住项目组的颜色。</li><li>首字容易撞（两个「审」开头就分不清），只能当提示，得点开才知道是哪个。</li><li>深色模式下要换成灰一点的底，不然跟背景糊在一起。</li></ul></div>
+    </div>
+  </section>
+
+  <section class="v" id="c">
+    <div class="vh"><h2>C · 吊牌卡片</h2><span class="tag">带尖角的卡片，未打开的放进左边的抽屉，拉开是网格</span><a href="c-card.html">单独打开（带全部开关）→</a></div>
+    <div class="frame"><iframe src="c-card.html?embed=1&amp;stash=1" title="方案 C 原型" loading="lazy"></iframe></div>
+    <div class="notes">
+      <div class="note"><h3>收起的样子</h3><p>左边一个托盘按钮，写着数字，右上角一个小点表示里面最紧急的状态。点开以后卡片往下长出一块网格，两列排开所有未打开的子对话。</p></div>
+      <div class="note"><h3 class="plus">好处</h3><ul><li>子对话很多时最好用：网格一屏能放十几个，标题也不容易被截断。</li><li>尖角对准父标签中心，归属关系最清楚。</li><li>开了项目组时，卡片顶边带一条项目色。</li></ul></div>
+      <div class="note"><h3 class="minus">代价</h3><ul><li>抽屉拉开后挡住的内容最多，大约 200 px 高。</li><li>平时也比胶囊厚一点（卡片内边距 + 圆角 14），看起来更像弹窗而不是标签。</li></ul></div>
+    </div>
+  </section>
+
+  <section class="v" id="d">
+    <div class="vh"><h2>D · 贴边面包屑</h2><span class="tag">固定在内容左上角，读起来像路径，收起只剩一个按钮</span><a href="d-dock.html">单独打开（带全部开关）→</a></div>
+    <div class="frame"><iframe src="d-dock.html?embed=1" title="方案 D 原型" loading="lazy"></iframe></div>
+    <div class="notes">
+      <div class="note"><h3>收起的样子</h3><p>最左边一个「层叠」按钮，角标是未打开的数量，颜色跟最紧急的状态走。整条浮层再收起时，只剩一个小按钮写着总数和状态点，一直停在左上角。</p></div>
+      <div class="note"><h3 class="plus">好处</h3><ul><li>位置固定，父标签在哪都不影响，眼睛不用找。</li><li>「父对话 › 子对话」的写法顺带当了返回按钮，点父对话名就回去。</li><li>收起后还留着一个按钮，不会忘了这组还有子对话在跑。</li></ul></div>
+      <div class="note"><h3 class="minus">代价</h3><ul><li>离父标签远，父标签在右半边时两者看不出关系，只能靠父标签下的蓝线。</li><li>一直占着内容左上角，正好是第一条消息开头的位置。</li><li>多了一个「收起后仍显示」的状态，要另存一个偏好。</li></ul></div>
+    </div>
+  </section>
+
+  <h2 class="big">对比</h2>
+  <p class="sub">「好 / 一般 / 差」是我自己的判断，依据是原型里的实际表现和 1280 px 宽窗口下的截图。</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>E 浅色灵动岛</th><th>A 悬浮胶囊</th><th>B 灵动岛</th><th>C 吊牌卡片</th><th>D 贴边面包屑</th></tr></thead>
+    <tbody>
+      <tr><th>遮挡内容</th><td><span class="s g">好</span>38 px 高，收起部分固定约 80 px 宽；菜单展开时临时多挡一块。</td><td><span class="s g">好</span>36 px 高；展开未打开的也不变高，只变宽。</td><td><span class="s g">好</span>38 px 高；菜单展开时临时多挡一块。</td><td><span class="s b">差</span>平时 38 px，拉开抽屉到 200 px 左右。</td><td><span class="s m">一般</span>36 px，但收起后按钮仍一直挡着左上角。</td></tr>
+      <tr><th>拖拽</th><td><span class="s g">好</span>和 B 一样：已打开的横向拖，未打开的在菜单里不参与。</td><td><span class="s g">好</span>和现在 Row 2 一样横向拖，只在同一父级之间换位置。</td><td><span class="s g">好</span>同 A。未打开的在菜单里，不参与拖拽。</td><td><span class="s m">一般</span>已打开的能拖；网格里的未打开项要不要能拖进上面一行，还得定。</td><td><span class="s g">好</span>同 A。面包屑里的父对话不能拖。</td></tr>
+      <tr><th>键盘</th><td><span class="s m">一般</span>同 B，多一层菜单，用 ↑ ↓ 和 Esc 进出。</td><td><span class="s g">好</span>一个 tab 停靠点，← → 走完计数胶囊和所有子标签。</td><td><span class="s m">一般</span>多一层菜单，要用 ↑ ↓ 和 Esc 进出。</td><td><span class="s m">一般</span>网格是二维的，← → 之外还得补 ↑ ↓。</td><td><span class="s g">好</span>一条线走到底，父对话也在这条线上。</td></tr>
+      <tr><th>和项目组颜色</th><td><span class="s g">好</span>细线换成项目色，浅色底不跟项目色打架。</td><td><span class="s g">好</span>连接线换成项目色，其余不变。</td><td><span class="s b">差</span>固定深色，加项目色会很花。</td><td><span class="s g">好</span>卡片顶边一条项目色。</td><td><span class="s m">一般</span>左边一道项目色竖线，但离项目组标签很远。</td></tr>
+      <tr><th>CodexHost Web</th><td colspan="5">浮层不再占行，所以 <code>data-rows="2"</code> 和总结小岛的 70 px / 102 px 偏移都可以去掉，小岛固定在 38 px。要处理的是浮层和右上角小岛撞车：A、B、C、E 跟着父标签走，父标签在右边时会压到小岛；D 固定在左边，不会。</td></tr>
+      <tr><th>CodexHost 桌面版</th><td colspan="5">跟 Web 同一套代码。注意两点：浮层要标 <code>-webkit-app-region:no-drag</code>，不然离标题栏太近时点不到；弹出的独立窗口只有一个对话，没有子对话浮层。</td></tr>
+      <tr><th>Codex 桌面版</th><td colspan="5">目前拿不到父子关系，标签从来不分组，这几套方案都不会出现。将来如果能拿到，浮层不需要推开内容，比现在 Row 2 更好接（现在那边是写死的 40 px 内边距）。</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 class="big">四套都要遵守的</h2>
+  <div class="base">
+    <div class="note"><h3>什么时候出现、什么时候消失</h3><p>沿用现在 Row 2 的规则：这组里有对话在屏幕上、并且展开时才出现。它是导航，不是菜单，所以点内容不会让它消失；只有切到别的组、点数字徽标或按 Esc 才收起。未打开列表（抽屉、菜单）才是点外面就关。</p></div>
+    <div class="note"><h3>层级和无障碍</h3><p>浮层放在 z-index 45，和标签栏同层，低于 App 的菜单和对话框（50 以上）。语义上还是 <code>role="tablist"</code>，不用 dialog。减少透明度时改成实底（原型里可以切），提高对比度时选中项加 1.5 px 描边，强制颜色模式照现有写法补边框。</p></div>
+    <div class="note"><h3>挡住第一条消息怎么办</h3><p>原型里故意没处理，好让你看清遮挡有多少。实际做的时候可以二选一：对话区顶部留出浮层高度的空白（只在浮层出现时），或者向下滚动时把浮层淡到 30%，鼠标靠近再恢复。</p></div>
+    <div class="note"><h3>动效</h3><p>出现时 200 ms 从上方 6 px 落下并淡入，展开未打开列表 220 ms，曲线都用现有的 <code>--rt-ease</code>。系统开了「减少动态效果」就全部去掉，转圈改成静止的缺口圆。</p></div>
+  </div>
+
+  <h2 class="big">我的建议</h2>
+  <div class="pick">
+    <p><b>按你的选择走 E。</b>它保留了 B 的布局和收纳方式，外观回到和设置面板一致的毛玻璃，浅色深色都能跟上。键盘和拖拽可以照搬 Row 2，多出来的只有头像菜单这一层。</p>
+    <p>子对话特别多时，菜单会变得很长，可以借 C 的做法：未打开的超过 8 个，菜单换成两列网格。D 适合以后在设置里给「不想被挡」的人当备选。</p>
+  </div>
+
+  <footer>原型文件都在这个文件夹里：<code>e-glass-island.html</code>、<code>a-island.html</code>、<code>b-stack.html</code>、<code>c-card.html</code>、<code>d-dock.html</code>，共用 <code>shared/</code>。这里只是视觉稿，没动 <code>src/</code>。原型网址也能带参数，比如 <code>a-island.html?theme=dark&amp;amount=many&amp;stash=1</code>。</footer>
+</main>
+<script>
+(() => {
+  const OPTS = [
+    ['theme', '外观', [['light', '浅色'], ['dark', '深色']]],
+    ['host', '宿主', [['web', 'Web'], ['desktop', 'CodexHost 桌面版']]],
+    ['states', '状态点', [['all', '有状态'], ['none', '全部空闲']]],
+    ['amount', '数量', [['few', '少'], ['normal', '常规'], ['many', '很多']]],
+    ['proj', '项目组', [[false, '关'], [true, '开']]],
+    ['rt', '透明度', [['glass', '毛玻璃'], ['solid', '减少透明度']]],
+  ];
+  const state = { theme: 'light', host: 'web', states: 'all', amount: 'normal', proj: false, rt: 'glass' };
+  const bar = document.getElementById('g');
+  const send = patch => { for (const f of document.querySelectorAll('iframe')) f.contentWindow && f.contentWindow.postMessage({ protoSet: patch }, '*'); };
+  for (const [k, label, opts] of OPTS) {
+    const seg = document.createElement('span'); seg.className = 'seg'; seg.append(label);
+    const o = document.createElement('span'); o.className = 'o';
+    for (const [v, t] of opts) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+      b.setAttribute('aria-pressed', String(state[k] === v));
+      b.addEventListener('click', () => {
+        state[k] = v; for (const x of o.children) x.setAttribute('aria-pressed', String(x === b));
+        if (k === 'theme') document.documentElement.dataset.theme = v;
+        send({ [k]: v });
+      });
+      o.append(b);
+    }
+    seg.append(o); bar.append(seg);
+  }
+  for (const f of document.querySelectorAll('iframe')) f.addEventListener('load', () => send({ ...state }));
+})();
+</script>
+</body>
+</html>

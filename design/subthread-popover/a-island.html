@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A 悬浮胶囊 · 子对话浮层原型</title>
+<link rel="stylesheet" href="shared/proto.css">
+<style>
+/* A: a glass pill that hangs just under the parent tab. Unopened subthreads fold into a count capsule
+   on its left; clicking it opens them in place, inside the same pill. */
+.pop-a{position:absolute;display:flex;align-items:center;gap:2px;height:36px;padding:0 5px;border-radius:18px;max-width:calc(100% - 20px);
+  background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:.5px solid var(--line);box-shadow:var(--float-shadow);transform-origin:top left}
+.pop-a .chips{overflow-x:auto;scrollbar-width:none}
+.pop-a .chips::-webkit-scrollbar{display:none}
+.pop-a .stash{flex:none;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px 0 7px;border-radius:13px;
+  background:color-mix(in srgb,var(--fg) 7%,transparent);color:var(--muted);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;
+  transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),transform var(--t-press) ease-out}
+.pop-a .stash:hover,.pop-a .stash[aria-expanded=true]{background:color-mix(in srgb,var(--fg) 13%,transparent);color:var(--fg)}
+.pop-a .stash:active{transform:scale(.95)}
+.pop-a .stash:focus-visible{border-radius:13px}
+.pop-a .stash-dots{display:inline-flex;align-items:center}
+.pop-a .stash-dots .dot{width:8px;height:8px;margin-inline-start:-3px;box-shadow:0 0 0 1.5px var(--solid)}
+.pop-a .stash-dots .dot:first-child{margin-inline-start:0}
+.pop-a .stash-dots .dot[data-s=idle]{display:block;background:color-mix(in srgb,var(--fg) 26%,var(--bg))}
+.pop-a .stash-dots .dot[data-s=working]{border:none;background:var(--ter);animation:none;opacity:.8}
+.pop-a .stash-list{gap:3px;padding-inline:3px;animation:a-unfold 220ms var(--ease) both}
+.pop-a .stash-list .chip{height:24px;font-size:12px}
+@keyframes a-unfold{from{opacity:0;transform:translateX(-8px)}}
+/* a thin tether from the parent tab, so the pill reads as belonging to it */
+.pop-a::before{content:'';position:absolute;top:-7px;left:22px;width:2px;height:7px;border-radius:1px;background:var(--ring);opacity:.55}
+:root[data-proj=true] .pop-a::before{background:var(--gc)}
+:root[data-rt=solid] .pop-a{border-color:color-mix(in srgb,var(--fg) 14%,transparent)}
+</style>
+</head>
+<body data-variant="a" data-tagline="跟着父标签的毛玻璃胶囊，未打开的收进左侧计数">
+<script src="shared/proto.js"></script>
+</body>
+</html>

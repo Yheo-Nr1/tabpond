@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>E 浅色灵动岛 · 子对话浮层原型</title>
+<link rel="stylesheet" href="shared/proto.css">
+<style>
+/* E: B's island (centred on the parent, stacked initials, a menu for the rest) on A's glass surface.
+   Light in light mode, dark in dark mode; the stack and its rings use the same tokens as the tab bar. */
+.pop-e{--ava-bg:light-dark(#ececf0,#3a3a3c);--ava-sep:light-dark(#fff,#262628);position:absolute;display:flex;align-items:center;gap:2px;height:38px;padding:0 6px;border-radius:19px;max-width:calc(100% - 20px);
+  background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:.5px solid var(--line);box-shadow:var(--float-shadow);transform-origin:top center}
+:root[data-rt=solid] .pop-e{border-color:color-mix(in srgb,var(--fg) 14%,transparent);--ava-sep:var(--solid)}
+.pop-e .chips{overflow-x:auto;scrollbar-width:none}
+.pop-e .chips::-webkit-scrollbar{display:none}
+.pop-e .chip{height:28px;border-radius:14px}
+.pop-e .stack{flex:none;display:inline-flex;align-items:center;height:30px;padding:0 6px 0 4px;border-radius:15px;transition:background-color var(--t-fast) var(--ease),transform var(--t-press) ease-out}
+.pop-e .stack:hover,.pop-e .stack[aria-expanded=true]{background:var(--hover)}
+.pop-e .stack:active{transform:scale(.96)}
+.pop-e .stack:focus-visible{border-radius:15px}
+.pop-e .ava{position:relative;flex:none;display:grid;place-items:center;width:24px;height:24px;margin-inline-start:-5px;border-radius:50%;
+  background:var(--ava-bg);color:var(--fg);font-size:11px;font-weight:600;
+  box-shadow:0 0 0 2px var(--ava-sep),inset 0 0 0 1.5px var(--ring-c,transparent);
+  transition:margin var(--t-med) var(--ease)}
+.pop-e .ava:first-child{margin-inline-start:0}
+.pop-e .ava[data-s=approval]{--ring-c:var(--warn)}.pop-e .ava[data-s=error]{--ring-c:var(--err)}.pop-e .ava[data-s=unread]{--ring-c:var(--ok)}
+.pop-e .ava[data-s=working]::after{content:'';position:absolute;inset:-1px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--ter);animation:spin 1.4s linear infinite}
+.pop-e .ava.more{background:transparent;box-shadow:none;width:auto;padding:0 2px 0 9px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pop-e .stack:hover .ava,.pop-e .stack:focus-visible .ava,.pop-e .stack[aria-expanded=true] .ava{margin-inline-start:3px}
+.pop-e .stack:hover .ava:first-child,.pop-e .stack:focus-visible .ava:first-child,.pop-e .stack[aria-expanded=true] .ava:first-child{margin-inline-start:0}
+/* A's tether, centred: ties the island to the parent tab; project colour when grouped */
+.pop-e::before{content:'';position:absolute;top:-7px;left:var(--tx,50%);width:2px;height:7px;margin-left:-1px;border-radius:1px;background:var(--ring);opacity:.55}
+:root[data-proj=true] .pop-e::before{background:var(--gc);opacity:.8}
+@media(prefers-contrast:more){.pop-e .ava{box-shadow:0 0 0 2px var(--ava-sep),inset 0 0 0 1px var(--fg),inset 0 0 0 2.5px var(--ring-c,transparent)}}
+</style>
+</head>
+<body data-variant="e" data-tagline="B 的布局 + A 的浅色毛玻璃，跟随浅色/深色">
+<script src="shared/proto.js"></script>
+</body>
+</html>

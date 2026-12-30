@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D 贴边面包屑 · 子对话浮层原型</title>
+<link rel="stylesheet" href="shared/proto.css">
+<style>
+/* D: a dock pinned to the top-left of the conversation, not to the parent tab. It reads as a breadcrumb:
+   folder of unopened ones, the parent thread, then the open subthreads. Collapsed it shrinks to one button. */
+.pop-d{position:absolute;display:flex;align-items:center;gap:2px;height:36px;padding:0 4px;border-radius:12px;
+  background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:.5px solid var(--line);box-shadow:var(--float-shadow);transform-origin:top left}
+:root[data-rt=solid] .pop-d{border-color:color-mix(in srgb,var(--fg) 14%,transparent)}
+.pop-d .chips{overflow-x:auto;scrollbar-width:none;min-width:0}
+.pop-d .chips::-webkit-scrollbar{display:none}
+.pop-d .chip{border-radius:8px}
+.pop-d .folder,.pop-d .collapse,.pop-d .mini{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;min-width:28px;border-radius:8px;color:var(--muted);
+  transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),transform var(--t-press) ease-out}
+.pop-d .folder:hover:not(:disabled),.pop-d .folder[aria-expanded=true],.pop-d .collapse:hover,.pop-d .mini:hover{background:var(--hover);color:var(--fg)}
+.pop-d .folder:disabled{opacity:.4}
+.pop-d .folder:active,.pop-d .collapse:active,.pop-d .mini:active{transform:scale(.94)}
+.pop-d .badge{position:absolute;top:0;right:-2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:color-mix(in srgb,var(--fg) 55%,var(--bg));color:var(--bg);font-size:9.5px;line-height:14px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px var(--solid)}
+.pop-d .badge[data-s=approval]{background:var(--warn);color:#000}.pop-d .badge[data-s=error]{background:var(--err);color:#fff}.pop-d .badge[data-s=unread]{background:var(--ok);color:#fff}
+.pop-d .crumb-home{flex:none;display:inline-flex;align-items:center;max-width:150px;height:28px;padding:0 8px;border-radius:8px;color:var(--muted);font-size:12.5px;white-space:nowrap}
+.pop-d .crumb-home .label{overflow:hidden;text-overflow:ellipsis}
+.pop-d .crumb-home:hover{background:var(--hover);color:var(--fg)}
+.pop-d .crumb-home.active{background:light-dark(#fff,rgb(255 255 255/.16));color:var(--fg);box-shadow:0 .5px 1.5px rgb(0 0 0/.16)}
+.pop-d .crumb-sep{flex:none;display:grid;place-items:center;color:var(--ter);margin-inline:-1px}
+.pop-d.is-mini{padding:0 4px;border-radius:12px}
+.pop-d .mini{padding:0 8px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.pop-d .mini .dot{width:6px;height:6px}
+.pop-d .mini .dot[data-s=working]{width:10px;height:10px}
+:root[data-proj=true] .pop-d{box-shadow:inset 3px 0 0 var(--gc),var(--float-shadow)}
+</style>
+</head>
+<body data-variant="d" data-tagline="贴在内容左上角的面包屑，收起后只剩一个按钮">
+<script src="shared/proto.js"></script>
+</body>
+</html>
