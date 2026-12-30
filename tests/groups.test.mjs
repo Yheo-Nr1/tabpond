@@ -611,7 +611,7 @@ test('styles cover the subthread island, its stack, one-shot animation and the s
     const rule = webCss.slice(webCss.indexOf('@media(' + q + ')')).split('\n')[0];
     assert.ok(rule.includes('--rt-island-blur:none'), q + ' turns the web island blur off');
   }
-  for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub.rt-sub-enter', '.rt-child', '.rt-discovered', '.rt-stashed', '.rt-stash', '.rt-ava', '.rt-nested', '.rt-group-open', '.rt-ancestor-active', '#ruoyu-chat-tabs[data-island]{overflow:visible}']) {
+  for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub-leaving{pointer-events:none}', '.rt-proj-ghost{position:absolute', '.rt-child', '.rt-discovered', '.rt-stashed', '.rt-stash', '.rt-ava', '.rt-nested', '.rt-group-open', '.rt-ancestor-active', '#ruoyu-chat-tabs[data-island]{overflow:visible}']) {
     assert.ok(css.includes(sel), sel);
   }
   // Colours come from the theme tokens, so light and dark both work.
@@ -626,4 +626,11 @@ test('styles cover the subthread island, its stack, one-shot animation and the s
   for (const gone of ['data-rows', '--rt-sub-band', 'margin-top:84px', 'margin-top:116px', 'margin-top:102px']) {
     assert.ok(!css.includes(gone) && !webCss.includes(gone), gone);
   }
+});
+
+test('easeOut follows the bar curve and easeOutInv undoes it', () => {
+  assert.equal(m.easeOut(0), 0);
+  assert.equal(m.easeOut(1), 1);
+  assert.ok(m.easeOut(0.25) > 0.6, 'ease-out: most of the way early');
+  for (const v of [0.1, 0.5, 0.9]) assert.ok(Math.abs(m.easeOut(m.easeOutInv(v)) - v) < 1e-6);
 });

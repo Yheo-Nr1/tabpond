@@ -29,8 +29,9 @@
 #ruoyu-chat-tabs .rt-sub{--rt-island-bg:color-mix(in srgb,var(--rt-bg,Canvas) 88%,transparent);--rt-island-blur:blur(20px) saturate(180%);--rt-ava-bg:color-mix(in srgb,var(--rt-fg) 9%,var(--rt-bg,Canvas));--rt-ava-sep:var(--rt-bg,Canvas);position:absolute;z-index:2;top:calc(100% + 6px);left:var(--rt-sub-x,10px);gap:2px;width:auto;max-width:calc(100% - 20px);height:var(--rt-island-h);padding:0 4px;border:.5px solid var(--rt-line);border-radius:calc(var(--rt-island-h) / 2);background:var(--rt-island-bg);-webkit-backdrop-filter:var(--rt-island-blur);backdrop-filter:var(--rt-island-blur);box-shadow:0 1px 3px rgb(0 0 0/.08),0 10px 28px rgb(0 0 0/.16),inset 0 .5px 0 rgb(255 255 255/.14);transform-origin:var(--rt-sub-tether,50%) top}
 :is(.dark,[data-theme="dark"]) #ruoyu-chat-tabs:not([data-tone]) .rt-sub,#ruoyu-chat-tabs[data-tone=dark] .rt-sub{box-shadow:0 1px 2px rgb(0 0 0/.3),0 8px 22px rgb(0 0 0/.42),inset 0 .5px 0 rgb(255 255 255/.08)}
 #ruoyu-chat-tabs .rt-sub[hidden]{display:none!important}
-#ruoyu-chat-tabs .rt-sub.rt-sub-enter{animation:rt-sub-in 200ms var(--rt-ease)}
-@keyframes rt-sub-in{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+/* Leaving copies (the island on its way out, a folding project's tabs) only show; the page under them stays clickable. */
+#ruoyu-chat-tabs .rt-sub-leaving{pointer-events:none}
+#ruoyu-chat-tabs .rt-proj-ghost{position:absolute;z-index:1;margin:0;pointer-events:none}
 /* A short tether from the main row to the island, pointing at the parent tab; the project's colour when grouped. */
 #ruoyu-chat-tabs .rt-sub::before{content:'';position:absolute;top:-6.5px;left:var(--rt-sub-tether,50%);width:2px;height:6px;margin-left:-1px;border-radius:1px;background:var(--rt-ring);opacity:.55;pointer-events:none}
 #ruoyu-chat-tabs .rt-sub[data-color]::before{background:var(--rt-gc);opacity:.85}

@@ -91,7 +91,7 @@ function matchCompound(el, sel) {
   });
 }
 
-function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = null, throwStorage = false, hasCodexHostIcons = false, harnesses = null } = {}) {
+function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = null, throwStorage = false, hasCodexHostIcons = false, harnesses = null, animations = null } = {}) {
   const store = sharedStore || new Map();
   for (const [k, v] of Object.entries(initialStore)) store.set(k, v);
   let failNextSet = 0, activeListeners = 0;
@@ -270,6 +270,14 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
       },
       setPointerCapture() {},
       releasePointerCapture() {},
+      after(n) { const p = el.parentElement; if (!p) return; const next = el.nextSibling; if (next) p.insertBefore(n, next); else p.append(n); },
+      ...(animations ? { animate(keyframes, options) {
+        const a = { el, keyframes, options, currentTime: 0, cancelled: false, finished: false,
+          cancel() { this.cancelled = true; this.oncancel?.(); },
+          finish() { this.finished = true; this.onfinish?.(); } };
+        animations.push(a);
+        return a;
+      } } : {}),
       focus() {
         if (disabledVal) return;
         const prev = doc.activeElement;
@@ -1610,7 +1618,8 @@ test('A project settles as one block even when a member is grabbed mid-slide', t
   const joined = [];
   row.animate = frames => {
     const animation = { frames, cancel() { this.cancelled = true; } };
-    joined.push(animation);
+    // The island's own fade-in (opacity and transform) is not part of the slide.
+    if (frames.translate) joined.push(animation);
     return animation;
   };
   pointer(b, 'down', 130);
@@ -2095,5 +2104,161 @@ test('Subthread island (Web): with its parent scrolled out of Row 1 the island w
     list.scrollLeft = 0;
     list.dispatchEvent({ type: 'scroll' });
     assert.equal(subBar.dataset.away, undefined);
+  } finally { dispose(); }
+});
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${a} ≈ ${b}`);
+function islandEnv({ reduced = false } = {}) {
+  const animations = [];
+  const env = createStrictEnv({
+    host: 'web', animations,
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  env.win.matchMedia = q => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' });
+  addWebWorkspace(env, 'ws-a', 'Alpha', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]);
+  env.setWebSession({ id: 'p1', title: 'Parent', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  return { env, animations };
+}
+
+test('Island motion: it fades out as an inert copy, hides when done, and turns around halfway without jumping', () => {
+  const { env, animations } = islandEnv();
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs'), subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    const badge = () => bar.querySelector('.rt-list').querySelectorAll('.rt-item').find(i => i.dataset.id === 'p1').querySelector('.rt-kids');
+    const ghost = () => bar.querySelectorAll('.rt-sub-leaving')[0];
+    assert.equal(subBar.hidden, false);
+    // Collapse: the island is hidden at once, but a copy stays in place for its way out.
+    badge().click();
+    assert.equal(subBar.hidden, true);
+    assert.ok(ghost(), 'the leaving copy is in the bar');
+    assert.equal(ghost().getAttribute('aria-hidden'), 'true');
+    assert.equal(ghost().id, '');
+    assert.equal(bar.dataset.island, 'leaving', 'the bar still lets it overflow');
+    const out = animations.at(-1);
+    assert.equal(out.el, ghost());
+    assert.equal(out.options.direction, undefined, 'eased out forward, not an entrance played backwards');
+    assert.equal(out.keyframes[1].opacity, 0);
+    assert.ok(out.options.duration < 200, 'leaving is a little faster than entering');
+    out.finish();
+    assert.equal(ghost(), undefined, 'gone once the animation ends');
+    assert.equal(bar.dataset.island, undefined);
+    // Open: the island fades in from the start.
+    badge().click();
+    let enter = animations.at(-1);
+    assert.equal(enter.el, subBar);
+    assert.equal(enter.currentTime, 0);
+    // Collapse a quarter of the way into opening: the way out starts from that same point.
+    enter.currentTime = 50;
+    badge().click();
+    assert.ok(enter.cancelled);
+    const out2 = animations.at(-1);
+    // Same look on both sides of the turn: what is shown at 50 ms in equals what is left at the new start.
+    near(1 - m.easeOut(out2.currentTime / 160), m.easeOut(50 / 200));
+    // And open again a quarter of the way out: the copy goes, the island carries on from there.
+    out2.currentTime = 40;
+    const leftCopy = ghost();
+    badge().click();
+    assert.ok(out2.cancelled);
+    assert.equal(leftCopy.parentElement, null);
+    enter = animations.at(-1);
+    assert.equal(enter.el, subBar);
+    near(m.easeOut(enter.currentTime / 200), 1 - m.easeOut(40 / 160));
+    assert.equal(subBar.hidden, false);
+  } finally { dispose(); }
+});
+
+test('Island motion: with reduced motion it opens and closes at once', () => {
+  const { env, animations } = islandEnv({ reduced: true });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs'), subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    const badge = () => bar.querySelector('.rt-list').querySelectorAll('.rt-item').find(i => i.dataset.id === 'p1').querySelector('.rt-kids');
+    badge().click();
+    assert.equal(subBar.hidden, true);
+    assert.equal(bar.querySelectorAll('.rt-sub-leaving').length, 0);
+    assert.equal(bar.dataset.island, undefined);
+    badge().click();
+    assert.equal(subBar.hidden, false);
+    assert.equal(animations.length, 0);
+  } finally { dispose(); }
+});
+
+function projectFoldEnv({ reduced = false } = {}) {
+  const animations = [];
+  const env = createStrictEnv({
+    host: 'web', animations,
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'P1' }, { id: 'p2', title: 'P2' }, { id: 'x', title: 'X' }]),
+      'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    },
+  });
+  env.win.matchMedia = q => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' });
+  addWebWorkspace(env, 'ws-a', 'Alpha', [{ id: 'p1', title: 'P1' }, { id: 'p2', title: 'P2' }]);
+  addWebWorkspace(env, '', '', [{ id: 'x', title: 'X' }]);
+  env.setWebSession({ id: 'x', title: 'X', workspaceId: '', cwd: '/x', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  const list = env.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+  const [wrap, x] = list.children;
+  // Folded, the group is 100px wide and X sits right after it; open, it is 280px.
+  const folded = () => wrap.classList.contains('rt-proj-collapsed');
+  wrap.getBoundingClientRect = () => ({ left: 0, width: folded() ? 100 : 280 });
+  x.getBoundingClientRect = () => ({ left: folded() ? 106 : 286, width: 100 });
+  return { env, animations, dispose, list, wrap, x, head: () => wrap.querySelector('.rt-proj-head') };
+}
+
+test('Project motion: folding clips a ghost of the tabs into the header while the neighbours slide, and turns around halfway', () => {
+  const { animations, dispose, list, wrap, x, head } = projectFoldEnv();
+  try {
+    const ghost = () => list.querySelectorAll('.rt-proj-ghost')[0];
+    head().click();
+    assert.ok(wrap.classList.contains('rt-proj-collapsed'));
+    assert.ok(ghost(), 'the folding tabs stay on screen as a ghost');
+    assert.equal(ghost().querySelectorAll('[data-id]').length, 0);
+    assert.equal(ghost().style.width, '280px');
+    const fold = animations.find(a => a.el === ghost());
+    eq(fold.keyframes.map(k => k.clipPath), ['inset(0 0px 0 0 round 9px)', 'inset(0 180px 0 0 round 9px)']);
+    assert.equal(fold.options.direction, undefined);
+    const slide = animations.find(a => a.el === x);
+    eq(slide.keyframes.translate, ['180px', '0px'], 'X slides in from where it was painted');
+    fold.finish();
+    assert.equal(ghost(), undefined);
+    // Unfold: the band opens from the header and X slides back out.
+    head().click();
+    const unfold = animations.filter(a => a.el === wrap).at(-1);
+    eq(unfold.keyframes.map(k => k.clipPath), ['inset(0 180px 0 0 round 9px)', 'inset(0 0px 0 0 round 9px)']);
+    assert.equal(unfold.currentTime, 0);
+    eq(animations.filter(a => a.el === x).at(-1).keyframes.translate, ['-180px', '0px']);
+    // Fold a quarter of the way into unfolding: the ghost starts from that same point.
+    unfold.currentTime = 60;
+    head().click();
+    assert.ok(unfold.cancelled);
+    const fold2 = animations.find(a => a.el === ghost());
+    near(1 - m.easeOut(fold2.currentTime / 240), m.easeOut(60 / 240));
+    // Unfold again a quarter of the way into folding: the ghost goes and the tabs carry on from 75%.
+    fold2.currentTime = 60;
+    const oldGhost = ghost();
+    head().click();
+    assert.equal(oldGhost.parentElement, null);
+    const unfold2 = animations.filter(a => a.el === wrap).at(-1);
+    near(m.easeOut(unfold2.currentTime / 240), 1 - m.easeOut(60 / 240));
+    const fades = animations.filter(a => a.el.classList.contains('rt-item') && a.keyframes[0]?.opacity === 0);
+    assert.ok(fades.length > 0 && fades.every(a => a.currentTime === unfold2.currentTime));
+    assert.ok(!wrap.classList.contains('rt-proj-entering'), 'no restart of the fade-in');
+  } finally { dispose(); }
+});
+
+test('Project motion: with reduced motion a group folds and unfolds at once', () => {
+  const { animations, dispose, list, wrap, head } = projectFoldEnv({ reduced: true });
+  try {
+    head().click();
+    assert.ok(wrap.classList.contains('rt-proj-collapsed'));
+    assert.equal(list.querySelectorAll('.rt-proj-ghost').length, 0);
+    head().click();
+    assert.ok(!wrap.classList.contains('rt-proj-collapsed'));
+    assert.equal(animations.length, 0);
   } finally { dispose(); }
 });

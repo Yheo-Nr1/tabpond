@@ -824,6 +824,22 @@
     return { ...plan, units: keep.map(i => plan.units[i]), from: keep.indexOf(plan.from), lo: inRange[0], hi: inRange[inRange.length - 1],
       all: plan.units, slots: keep, allLo: plan.lo, allHi: plan.hi };
   }
+  // The bar's ease-out, cubic-bezier(.22,1,.36,1): progress at time fraction t, and its inverse.
+  // A motion turned around halfway starts where the other one has got to, by value.
+  function easeOut(t) {
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    const bx = s => 3 * s * (1 - s) * (1 - s) * .22 + 3 * s * s * (1 - s) * .36 + s * s * s;
+    const by = s => 3 * s * (1 - s) * (1 - s) + 3 * s * s * (1 - s) + s * s * s;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (bx(mid) < t) lo = mid; else hi = mid; }
+    return by((lo + hi) / 2);
+  }
+  function easeOutInv(v) {
+    if (v <= 0) return 0; if (v >= 1) return 1;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (easeOut(mid) < v) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  }
   // How far the island moves while its parent tab is dragged or slides by `dx`: it follows the
   // parent, but islandPlace still keeps it inside the bar. Also where the tether points then.
   function islandFollow({ width, center, iw, x }, dx) {
@@ -836,7 +852,7 @@
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, dragPreview, applyDrop, toggleAction, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, stashPick, visiblePlan, shortcutTarget, urgent,
+    dragPlan, dragPreview, applyDrop, toggleAction, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, easeOut, easeOutInv, stashPick, visiblePlan, shortcutTarget, urgent,
     DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
@@ -863,7 +879,7 @@
   // suppressed: tabs just closed; the app's thread is not added back while it is one of them (or in
   // the group of one), until the app has moved on.
   let tabs = [], active = '', appActive = '', pending = null, scrolledTo = '', lastActiveRoot = '';
-  let disposed = false, timer = 0, subEnterTimer = 0, saved = '', savedGroups = '', savedSubOrder = '';
+  let disposed = false, timer = 0, saved = '', savedGroups = '', savedSubOrder = '';
   const suppressed = new Set();
   try { tabs = JSON.parse(readStore(key) || '[]').filter(valid).slice(-MAX_TABS).map(stored); } catch {}
   for (const tab of tabs) if (OLD_UNTITLED.has(tab.title)) tab.title = '';
@@ -1170,10 +1186,124 @@
     projectColors = latest;
     return true;
   }
+  // Folding or unfolding a project animates both ways and can be turned around halfway: the
+  // neighbours slide from where they are painted (FLIP), the group's band is clipped toward or
+  // away from its header, and a folding group leaves a ghost of its tabs that fades into the header.
   function toggleProject(pKey) {
-    if (!saveCollapsedProjects(pKey, !collapsedProjects[pKey])) return;
+    const p = projNodes.get(pKey), collapsing = !collapsedProjects[pKey];
+    const animate = !!p && motionOk() && typeof p.wrap.animate === 'function' && !drag?.moved;
+    let before = null, w0 = 0, ghost = null, start = 0;
+    if (animate) {
+      // How far the group looks expanded right now (0 folded, 1 open), so a turn-around starts there.
+      const prev = projMotion.get(pKey);
+      let open = collapsing ? 1 : 0;
+      if (prev) {
+        const v = easeOut((prev.anim.currentTime || 0) / GROUP_MS);
+        open = prev.kind === 'in' ? v : 1 - v;
+        dropProjMotion(pKey);
+      }
+      start = easeOutInv(collapsing ? 1 - open : open) * GROUP_MS;
+      before = new Map(Array.from(list.children).filter(el => !el.classList.contains('rt-proj-ghost'))
+        .map(el => [el, el.getBoundingClientRect().left]));
+      for (const el of before.keys()) { const sl = settling.get(el); if (sl) { settling.delete(el); sl.animation.cancel(); } }
+      w0 = p.wrap.getBoundingClientRect().width;
+      if (collapsing) ghost = p.wrap.cloneNode(true);
+    }
+    if (!saveCollapsedProjects(pKey, collapsing)) return;
     render(); layout();
+    if (animate) projectMotion(pKey, collapsing, before, w0, ghost, start);
   }
+  const GROUP_MS = 240, ISLAND_IN_MS = 200, ISLAND_OUT_MS = 160, EASE_OUT = 'cubic-bezier(.22,1,.36,1)';
+  const projMotion = new Map();
+  function motionOk() { return !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; }
+  // A clone that only shows: no ids, no tab ids, unreachable and unclickable.
+  function inertClone(el, cls) {
+    const c = el.cloneNode(true);
+    for (const x of [c, ...c.querySelectorAll('[id],[data-id],[data-project],[tabindex]')]) {
+      x.removeAttribute('id'); x.removeAttribute('data-id'); x.removeAttribute('data-project'); x.removeAttribute('tabindex');
+    }
+    c.classList.add(cls); c.hidden = false; c.setAttribute('aria-hidden', 'true'); c.inert = true;
+    return c;
+  }
+  function dropProjMotion(pKey) {
+    const m = projMotion.get(pKey); if (!m) return;
+    projMotion.delete(pKey);
+    m.anim.cancel(); m.ghost?.remove();
+    for (const a of m.fades || []) a.cancel();
+  }
+  function projectMotion(pKey, collapsing, before, w0, ghostSrc, start) {
+    const p = projNodes.get(pKey);
+    if (!p?.wrap.isConnected) return;
+    const w1 = p.wrap.getBoundingClientRect().width, d = Math.max(0, Math.round(Math.abs(w0 - w1)));
+    const rtl = getComputedStyle(list).direction === 'rtl';
+    const clip = px => rtl ? `inset(0 0 0 ${px}px round 9px)` : `inset(0 ${px}px 0 0 round 9px)`;
+    for (const [el, left] of before) if (el !== p.wrap && el.isConnected) settle(el, left - el.getBoundingClientRect().left);
+    let rec;
+    if (collapsing) {
+      const ghost = inertClone(ghostSrc, 'rt-proj-ghost');
+      ghost.classList.remove('rt-proj-entering', 'rt-proj-collapsed');
+      ghost.style.left = `${p.wrap.offsetLeft}px`; ghost.style.top = `${p.wrap.offsetTop}px`; ghost.style.width = `${w0}px`;
+      list.append(ghost);
+      // Eased out like the neighbours' slide, so the band's edge keeps pace with them.
+      const anim = ghost.animate([{ clipPath: clip(0), opacity: 1 }, { clipPath: clip(d), opacity: 0 }],
+        { duration: GROUP_MS, easing: EASE_OUT, fill: 'both' });
+      anim.currentTime = start;
+      rec = { kind: 'out', anim, ghost };
+      anim.onfinish = () => { if (projMotion.get(pKey) === rec) { projMotion.delete(pKey); ghost.remove(); } };
+    } else {
+      const anim = p.wrap.animate([{ clipPath: clip(d) }, { clipPath: clip(0) }], { duration: GROUP_MS, easing: EASE_OUT });
+      anim.currentTime = start;
+      rec = { kind: 'in', anim, fades: [] };
+      // Turned around halfway: the tabs carry on from their faded state instead of restarting.
+      if (start > 0) {
+        clearTimeout(p.enterTimer); p.enterTimer = 0; p.wrap.classList.remove('rt-proj-entering');
+        for (const it of p.wrap.querySelectorAll('.rt-item')) {
+          const f = it.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GROUP_MS, easing: EASE_OUT });
+          f.currentTime = start; rec.fades.push(f);
+        }
+      }
+      anim.onfinish = () => { if (projMotion.get(pKey) === rec) projMotion.delete(pKey); };
+    }
+    projMotion.set(pKey, rec);
+  }
+  // The island leaves as it came, toward its parent tab, eased out and a little faster. While it fades out
+  // an inert copy stands in its place; opening again halfway turns that motion around.
+  let islandIn = null, islandOut = null;
+  function islandEnter() {
+    let start = 0;
+    if (islandOut) {
+      start = easeOutInv(1 - easeOut((islandOut.anim.currentTime || 0) / ISLAND_OUT_MS)) * ISLAND_IN_MS;
+      dropIslandOut();
+    }
+    islandIn?.cancel(); islandIn = null;
+    if (!motionOk() || typeof subBar.animate !== 'function') return;
+    const a = subBar.animate(ISLAND_KEYS, { duration: ISLAND_IN_MS, easing: EASE_OUT });
+    a.currentTime = start; islandIn = a;
+    a.onfinish = () => { if (islandIn === a) islandIn = null; };
+  }
+  function islandLeave(copy) {
+    let start = 0;
+    if (islandIn) {
+      start = easeOutInv(1 - easeOut((islandIn.currentTime || 0) / ISLAND_IN_MS)) * ISLAND_OUT_MS;
+      islandIn.cancel(); islandIn = null;
+    }
+    dropIslandOut();
+    if (!copy) return;
+    const ghost = inertClone(copy, 'rt-sub-leaving');
+    subBar.after(ghost);
+    bar.dataset.island = 'leaving';
+    const anim = ghost.animate([ISLAND_KEYS[1], ISLAND_KEYS[0]], { duration: ISLAND_OUT_MS, easing: EASE_OUT, fill: 'both' });
+    anim.currentTime = start;
+    const rec = islandOut = { anim, ghost };
+    anim.onfinish = () => { if (islandOut === rec) dropIslandOut(); };
+  }
+  function dropIslandOut() {
+    const o = islandOut; if (!o) return;
+    islandOut = null;
+    o.anim.cancel(); o.ghost.remove();
+    if (subBar.hidden && bar.dataset.island === 'leaving') delete bar.dataset.island;
+  }
+  const ISLAND_KEYS = [{ opacity: 0, transform: 'translateY(-6px) scale(.96)' }, { opacity: 1, transform: 'none' }];
   // A draft (CodexHost Web's new chat before its first message) has a tab but is never saved.
   function persist() {
     const tabValue = JSON.stringify(tabs.filter(t => !t.draft).map(stored));
@@ -1866,6 +1996,8 @@
       subs = subs.filter(e => headRoots.has(e.root));
       entries = entries.filter(e => e.head || headRoots.has(e.root));
     }
+    // The island is about to go: keep a copy of it as painted, for its way out.
+    const leaving = !subs.length && !subBar.hidden && motionOk() && typeof subBar.animate === 'function' ? subBar.cloneNode(true) : null;
     const visibleIds = new Set([...visibleHeads.map(e => e.id), ...subs.map(e => e.id)]);
     for (const [id, n] of nodes) if (!visibleIds.has(id)) { n.item.remove(); nodes.delete(id); }
     const nextSubRoot = subs[0]?.root || '';
@@ -2006,15 +2138,10 @@
     if (subs.length) {
       bar.dataset.island = 'open';
       subList.setAttribute('aria-label', fmt(str.subOf, { t: titleOf(subRoot) }));
-      if (wasSubHidden) {
-        subBar.classList.add('rt-sub-enter');
-        clearTimeout(subEnterTimer);
-        subEnterTimer = setTimeout(() => subBar.classList.remove('rt-sub-enter'), 180);
-      }
+      if (wasSubHidden) islandEnter();
     } else {
-      delete bar.dataset.island;
-      clearTimeout(subEnterTimer);
-      subBar.classList.remove('rt-sub-enter');
+      if (!wasSubHidden) islandLeave(leaving);
+      if (!islandOut) delete bar.dataset.island;
       if (focusInSub) (nodes.get(active)?.open || subAnchorEl(true) || list.querySelector('.rt-open[tabindex="0"]') || list.querySelector('.rt-open'))?.focus({ preventScroll: true });
     }
     if (goneId && wasSubHidden !== subBar.hidden) placeGone();
@@ -3166,7 +3293,7 @@
     if (drag) cancelAnimationFrame(drag.raf); drag = null;
     stopSettling();
     for (const p of projNodes.values()) clearTimeout(p.enterTimer);
-    clearInterval(interval); clearInterval(subWatch); clearTimeout(timer); clearTimeout(subEnterTimer);
+    clearInterval(interval); clearInterval(subWatch); clearTimeout(timer); dropIslandOut(); islandIn?.cancel(); for (const k of [...projMotion.keys()]) dropProjMotion(k);
     observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); toneWatch.disconnect(); resized.disconnect(); abort.abort();
     for (const stop of unsubscribe) try { stop(); } catch {}
     unmark(document.documentElement, 'dragging'); unmark(spaced, 'space');
