@@ -854,7 +854,7 @@ test('Blocking 2 (Desktop): same-name projects keep distinct IDs, sidebar sectio
   }
 });
 
-test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-ws fold, pagination), API ID change without label evicts old group and renders flat, workspaceId:null ungroups, and collapsing project preserves Row 2', () => {
+test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-ws fold, pagination), API ID change without label evicts old group and renders flat, workspaceId:null ungroups, and collapsing a project hides the island until it opens again', () => {
   const initialTabs = JSON.stringify([
     { id: 'p1', title: 'Parent' },
     { id: 's1', title: 'Child', parent: 'p1' },
@@ -909,18 +909,24 @@ test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-w
     assert.equal(list.children[1].dataset.id, 'x1');
     assert.equal(list.children[2].dataset.project, 'ws-child');
     assert.equal(subBar.hidden, false);
-    // Blocking 4: collapse Alpha while child s1 is active -> Row 2 MUST remain visible!
+    // Collapsing Alpha while child s1 is active folds the parent tab away, and the island with it.
+    const subOpen = subBar.querySelector('.rt-open');
+    subOpen.focus();
     const projHead = list.children[0].querySelector('.rt-proj-head');
     projHead.click();
     assert.ok(list.children[0].classList.contains('rt-proj-collapsed'));
-    assert.equal(subBar.hidden, false);
-    // Keyboard ArrowUp from Row 2 focuses collapsed project header; ArrowDown returns to Row 2!
-    const subOpen = subBar.querySelector('.rt-open');
-    subOpen.focus();
-    subOpen.dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
-    assert.ok(env.doc.activeElement === projHead);
+    assert.equal(subBar.hidden, true);
+    assert.equal(bar.dataset.island, undefined);
+    // ArrowDown on the collapsed project's header does not reach into the hidden island.
+    projHead.focus();
     projHead.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
-    assert.ok(env.doc.activeElement === subOpen);
+    assert.ok(env.doc.activeElement === projHead);
+    // Expanding Alpha brings the island back as the group was (:groups still says expanded).
+    projHead.click();
+    assert.equal(subBar.hidden, false);
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:groups')).p1, true);
+    projHead.click();
+    assert.equal(subBar.hidden, true);
 
     // Scenario B (parent workspace folded) + Scenario C (project row paginated out while workspace stays expanded):
     // 1. Fold ws-parent -> ws-child (and its session:c1 row) disappears from DOM completely while recent:c1 stays in Recent!
@@ -2014,5 +2020,80 @@ test('Subthread island (Web): groups stay collapsed until the badge opens them; 
     assert.equal(subBar.hidden, true);
     assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:groups')).p1, false);
     assert.ok(!env.navCalls.includes('p1'));
+  } finally { dispose(); }
+});
+
+test('Subthread island (Web): a collapsed project hides the island; expanding it restores the group as saved', () => {
+  for (const savedOpen of [true, false]) {
+    const env = createStrictEnv({
+      host: 'web',
+      initialStore: {
+        'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }, { id: 'x', title: 'X' }]),
+        'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: savedOpen }),
+        'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+      },
+    });
+    addWebWorkspace(env, 'ws-a', 'CodexTab 1', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]);
+    addWebWorkspace(env, '', '', [{ id: 'x', title: 'X' }]);
+    env.setWebSession({ id: 'p1', title: 'Parent', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+    const dispose = env.start();
+    try {
+      const bar = env.doc.querySelector('#ruoyu-chat-tabs'), subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+      const head = () => bar.querySelector('.rt-list').children[0].querySelector('.rt-proj-head');
+      assert.equal(subBar.hidden, !savedOpen);
+      head().click();   // collapse the project
+      assert.equal(subBar.hidden, true, 'never left hanging under a folded parent');
+      head().click();   // expand it again
+      assert.equal(subBar.hidden, !savedOpen, 'the group comes back as :groups says');
+      assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:groups')).p1, savedOpen);
+    } finally { dispose(); }
+  }
+});
+
+test('Subthread island (Web): closing the parent tab takes the island with it', () => {
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }, { id: 'x', title: 'X' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  addWebWorkspace(env, 'ws-a', 'Alpha', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }, { id: 'x', title: 'X' }]);
+  env.setWebSession({ id: 's1', title: 'Child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs'), subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    assert.equal(subBar.hidden, false);
+    bar.querySelector('.rt-list').querySelectorAll('.rt-item').find(i => i.dataset.id === 'p1').querySelector('.rt-close').click();
+    assert.equal(subBar.hidden, true);
+  } finally { dispose(); }
+});
+
+test('Subthread island (Web): with its parent scrolled out of Row 1 the island waits out of sight', () => {
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  addWebWorkspace(env, 'ws-a', 'Alpha', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]);
+  env.setWebSession({ id: 's1', title: 'Child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs'), list = bar.querySelector('.rt-list'), subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    const parent = list.children.find(i => i.dataset.id === 'p1');
+    bar.setRect({ left: 0, width: 600 }); list.setRect({ left: 0, width: 600 }); subBar.setRect({ width: 200 });
+    parent.setRect({ left: 20, width: 180 });
+    list.scrollLeft = 0;
+    list.dispatchEvent({ type: 'scroll' });
+    assert.equal(subBar.dataset.away, undefined);
+    // Row 1 scrolled so the parent sits left of the visible area.
+    list.scrollLeft = 300;
+    list.dispatchEvent({ type: 'scroll' });
+    assert.equal(subBar.dataset.away, '');
+    list.scrollLeft = 0;
+    list.dispatchEvent({ type: 'scroll' });
+    assert.equal(subBar.dataset.away, undefined);
   } finally { dispose(); }
 });

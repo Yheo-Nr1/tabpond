@@ -25,6 +25,7 @@
    its main row while the island shows, so the island never covers the conversation's first message. */
 /* The island floats over the conversation below the bar: the bar keeps its one-row height, and only the island itself takes clicks. */
 #ruoyu-chat-tabs[data-island]{overflow:visible}
+#ruoyu-chat-tabs .rt-sub[data-away]{visibility:hidden}
 #ruoyu-chat-tabs .rt-sub{--rt-island-bg:color-mix(in srgb,var(--rt-bg,Canvas) 88%,transparent);--rt-island-blur:blur(20px) saturate(180%);--rt-ava-bg:color-mix(in srgb,var(--rt-fg) 9%,var(--rt-bg,Canvas));--rt-ava-sep:var(--rt-bg,Canvas);position:absolute;z-index:2;top:calc(100% + 6px);left:var(--rt-sub-x,10px);gap:2px;width:auto;max-width:calc(100% - 20px);height:var(--rt-island-h);padding:0 4px;border:.5px solid var(--rt-line);border-radius:calc(var(--rt-island-h) / 2);background:var(--rt-island-bg);-webkit-backdrop-filter:var(--rt-island-blur);backdrop-filter:var(--rt-island-blur);box-shadow:0 1px 3px rgb(0 0 0/.08),0 10px 28px rgb(0 0 0/.16),inset 0 .5px 0 rgb(255 255 255/.14);transform-origin:var(--rt-sub-tether,50%) top}
 :is(.dark,[data-theme="dark"]) #ruoyu-chat-tabs:not([data-tone]) .rt-sub,#ruoyu-chat-tabs[data-tone=dark] .rt-sub{box-shadow:0 1px 2px rgb(0 0 0/.3),0 8px 22px rgb(0 0 0/.42),inset 0 .5px 0 rgb(255 255 255/.08)}
 #ruoyu-chat-tabs .rt-sub[hidden]{display:none!important}

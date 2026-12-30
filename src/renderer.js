@@ -1829,22 +1829,17 @@
       if (item === ref) ref = ref.nextElementSibling; else box.insertBefore(item, ref);
     }
   }
+  // The island hangs only from its parent tab; a parent folded into a collapsed project has none.
   function subAnchorEl(forFocus = false) {
     if (!subRoot) return null;
     const n = nodes.get(subRoot);
-    if (n) return forFocus ? n.open : n.item;
-    if (prefs.groupByProject) {
-      const p = projectOf(subRoot);
-      const pn = p ? projNodes.get(p.key) : null;
-      if (pn) return forFocus ? pn.head : pn.wrap;
-    }
-    return null;
+    return n ? (forFocus ? n.open : n.item) : null;
   }
   function render() {
     if (drag?.moved) return;  // Keep the measured units intact until the drop refresh.
     entries = shown(viewTabs, lineage, active, r => expanded[r] === true);
     const heads = entries.filter(e => e.head);
-    const subs = entries.filter(e => !e.head);
+    let subs = entries.filter(e => !e.head);
     // If navigation switched to a thread inside a collapsed project, expand that project once.
     const activeRoot = active ? rootOf(active, lineage) : '';
     if (activeRoot && activeRoot !== lastActiveRoot) {
@@ -1863,6 +1858,13 @@
     } else {
       projectBlocks = null;
       visibleHeads = heads;
+    }
+    // The island needs its parent tab on screen: inside a collapsed project it hides, and the
+    // group's own expanded state (:groups) comes back with the project.
+    const headRoots = new Set(visibleHeads.map(e => e.root));
+    if (subs.some(e => !headRoots.has(e.root))) {
+      subs = subs.filter(e => headRoots.has(e.root));
+      entries = entries.filter(e => e.head || headRoots.has(e.root));
     }
     const visibleIds = new Set([...visibleHeads.map(e => e.id), ...subs.map(e => e.id)]);
     for (const [id, n] of nodes) if (!visibleIds.has(id)) { n.item.remove(); nodes.delete(id); }
@@ -2097,6 +2099,11 @@
   function alignSub() {
     if (drag?.moved) return;
     const anchor = subAnchorLayout(); if (!anchor) return;
+    // Parent tab scrolled out of Row 1's view: the island waits out of sight instead of pointing at nothing
+    // (unless it has focus).
+    const lr = list.getBoundingClientRect(), pc = anchor.left + anchor.headEl.offsetWidth / 2;
+    const away = lr.width > 0 && (pc < lr.left || pc > lr.right) && !subBar.contains(document.activeElement);
+    if ((subBar.dataset.away !== undefined) !== away) { if (away) subBar.dataset.away = ''; else delete subBar.dataset.away; }
     const placed = `${anchor.x}|${anchor.tether}`;
     if (placed !== lastSubPlace) {
       lastSubPlace = placed;
@@ -3121,12 +3128,6 @@
   bar.addEventListener('keydown', e => {
     const focused = document.activeElement, rowList = focused === stashBtn ? subList : focused?.closest?.('.rt-list');
     if (focused?.classList?.contains('rt-proj-head')) {
-      if (e.key === 'ArrowDown' && rowList === list && !subBar.hidden && subRoot) {
-        const p = projectOf(subRoot);
-        if (p && focused.dataset.project === p.key) {
-          e.preventDefault(); focusTab(subEntry()); return;
-        }
-      }
       if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
         e.preventDefault(); const r = focused.getBoundingClientRect(); projectMenu(focused.dataset.project, r.left, r.bottom); return;
       }
