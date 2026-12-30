@@ -48,7 +48,10 @@
 #ruoyu-chat-tabs .rt-ava:first-child{margin-inline-start:0}
 #ruoyu-chat-tabs .rt-ava .rt-agent{width:13px!important;height:13px!important;opacity:1}
 :is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-agent-generic{color:var(--rt-muted)}
-#ruoyu-chat-tabs-menu .rt-menu-thread .rt-agent{flex:none;display:inline-flex;width:14px;height:14px}
+#ruoyu-chat-tabs-menu .rt-menu-ico{position:relative;flex:none;display:inline-flex;width:16px;height:16px}
+#ruoyu-chat-tabs-menu .rt-menu-ico .rt-agent{width:16px;height:16px}
+#ruoyu-chat-tabs-menu .rt-menu-ico .rt-dot{position:absolute;right:-3px;bottom:-3px;width:7px;height:7px;box-shadow:0 0 0 1.5px var(--rt-solid)}
+#ruoyu-chat-tabs-menu .rt-menu-ico .rt-dot[data-state=running]{width:10px;height:10px;right:-4px;bottom:-4px;background:var(--rt-solid);box-shadow:none}
 #ruoyu-chat-tabs .rt-stash:is(:hover,:focus-visible,[aria-expanded=true]) .rt-ava:not(:first-child){margin-inline-start:3px}
 #ruoyu-chat-tabs .rt-ava[data-state=done]{--rt-ava-ring:var(--color-text-info-ghost-hover,#0169cc)}
 #ruoyu-chat-tabs .rt-ava[data-state=waiting]{--rt-ava-ring:var(--color-text-warning,#e8a317)}
@@ -179,8 +182,6 @@
 #ruoyu-chat-tabs-menu .rt-chevron{color:var(--rt-muted)}
 #ruoyu-chat-tabs-menu .rt-menu-head{padding:4px 10px 5px;color:var(--rt-muted);font-size:11.5px;line-height:16px}
 #ruoyu-chat-tabs-menu button.rt-menu-thread{justify-content:flex-start;gap:8px;max-width:320px}
-#ruoyu-chat-tabs-menu .rt-menu-thread .rt-dot:not([data-state=running]){margin-inline:2.5px}
-#ruoyu-chat-tabs-menu .rt-menu-thread .rt-dot[hidden]{display:block;visibility:hidden}
 #ruoyu-chat-tabs-menu .rt-menu-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch):is(:hover,:focus-visible,.rt-expanded):not(:disabled){background:var(--rt-hover);outline:none}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch):active:not(:disabled){transform:scale(.985)}

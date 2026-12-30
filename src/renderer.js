@@ -2685,9 +2685,12 @@
   function stashItem(e) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'rt-menu-thread'; b.setAttribute('role', 'menuitem'); b.tabIndex = -1;
     b.dataset.id = e.id;
+    // The harness logo leads the row, aligned with the text; the state sits on it as a small badge.
+    const ico = document.createElement('span'); ico.className = 'rt-menu-ico'; ico.setAttribute('aria-hidden', 'true');
     const dot = document.createElement('span'); dot.className = 'rt-dot'; dot.hidden = true;
+    ico.append(dot);
     const label = document.createElement('span'); label.className = 'rt-menu-label';
-    b.append(dot, label);
+    b.append(ico, label);
     fillStashItem(b, e);
     b.addEventListener('click', () => {
       // The list may have changed since the menu was drawn: only open what still waits in the stack.
@@ -2707,7 +2710,8 @@
     const want = prefs.showAgentIcons && e.tab.agent ? e.tab.agent : '';
     if (b.iconFor !== want || b.iconKind !== want) {
       const icon = threadIcon(e.tab.agent);
-      b.querySelector('.rt-agent')?.remove(); b.insertBefore(icon.el, label);
+      const ico = b.querySelector('.rt-menu-ico');
+      ico.querySelector('.rt-agent')?.remove(); ico.prepend(icon.el);
       b.iconFor = want; b.iconKind = icon.kind;
     }
   }

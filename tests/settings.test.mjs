@@ -1872,6 +1872,8 @@ test('Subthread island (Web): unopened subthreads wait in the stack, keyboard re
     eq(picks.map(b => b.textContent), ['Review styles', 'check layout']);
     // The menu items carry the same logos.
     eq(picks.map(b => b.querySelector('img.rt-agent')?.src), ['data:image/png;base64,Q0w=', 'data:image/png;base64,R1I=']);
+    // The logo leads each row, with the state as a badge on it.
+    assert.ok(picks.every(b => b.children[0].classList.contains('rt-menu-ico') && b.children[0].querySelector('.rt-agent') && b.children[0].querySelector('.rt-dot')));
     picks[0].click();
     assert.equal(menu.hidden, true);
     assert.equal(stash.getAttribute('aria-expanded'), 'false');
@@ -1915,6 +1917,8 @@ test('Subthread island (Web): an open stack menu follows the list by id, keeps f
     const picks = () => menu.querySelectorAll('.rt-menu-thread');
     const ids = () => picks().map(b => b.dataset.id);
     stash.click();
+    // No harness known for these threads: every row still leads with the neutral glyph, never a gap.
+    assert.ok(picks().every(b => b.querySelector('.rt-menu-ico .rt-agent-generic')));
     assert.equal(menu.hidden, false);
     assert.equal(menu.dataset.kind, 'stash');
     eq(ids(), kids);
