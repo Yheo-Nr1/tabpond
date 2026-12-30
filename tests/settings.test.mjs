@@ -1382,6 +1382,31 @@ test('Web project menu opens the matching workspace draft and leaves focus in th
   } finally { dispose(); }
 });
 
+test('Keyboard New chat returns focus to the project if the button vanishes or the host leaves focus unset', () => {
+  const { env, dispose, head, menu, calls, button } = projectChatFixture();
+  try {
+    const selectNewChat = () => {
+      head.focus();
+      head.dispatchEvent({ type: 'keydown', key: 'F10', shiftKey: true });
+      env.doc.activeElement.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
+      assert.equal(env.doc.activeElement.textContent, 'New chat in this project');
+      return env.doc.activeElement;
+    };
+    // The test DOM leaves focus on the detached menu item unless the host moves it.
+    selectNewChat().click();
+    assert.ok(env.doc.activeElement === head);
+    button.addEventListener('click', () => env.body.focus());
+    selectNewChat().click();
+    assert.ok(env.doc.activeElement === head);
+    const item = selectNewChat();
+    button.remove(); // Before the sidebar observer gets a chance to disable the item.
+    item.click();
+    assert.equal(menu.hidden, true);
+    assert.ok(env.doc.activeElement === head);
+    assert.deepEqual(calls, ['beta', 'beta']);
+  } finally { dispose(); }
+});
+
 test('Losing the workspace action keeps the project menu open and its other commands usable', () => {
   const { env, dispose, menu, open, head, calls, row, button } = projectChatFixture();
   try {

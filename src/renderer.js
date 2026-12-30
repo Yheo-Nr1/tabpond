@@ -2420,7 +2420,7 @@
       swatches.append(b);
     }
     const hr = document.createElement('hr'); hr.setAttribute('role', 'separator');
-    const mkBtn = (label, run, refocus = true) => {
+    const mkBtn = (label, run) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('role', 'menuitem');
@@ -2429,7 +2429,14 @@
       b.addEventListener('click', () => {
         if (!menu.contains(b)) return;
         const back = menu.contains(document.activeElement), fromSnap = menuFrom;
-        hideMenu(); run(); if (back && refocus) { menuFrom = fromSnap; restoreFocus(); }
+        hideMenu();
+        run();
+        // Keep focus in the composer if the host moved it there.
+        const focused = document.activeElement;
+        if (back && (focused === document.body || !focused?.isConnected)) {
+          menuFrom = fromSnap;
+          restoreFocus();
+        }
       });
       return b;
     };
@@ -2442,7 +2449,7 @@
       // CodexHost can reuse the draft already on screen, without a session change.
       if (collapsedProjects[pKey] && tabById(appActive)?.draft && projectOf(appActive)?.key === pKey) toggleProject(pKey);
       button.click();
-    }, false);
+    });
     const toggleBtn = mkBtn(blk.collapsed ? str.projMenuExpand : str.projMenuCollapse, () => toggleProject(pKey));
     const closeBtn = mkBtn(str.projMenuClose, () => {
       const liveBlk = projectBlocks?.find(b => b.kind === 'project' && b.key === pKey);
