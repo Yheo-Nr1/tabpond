@@ -461,6 +461,19 @@
     const u = units[from], next = from < hi ? units[from + 1] : null, prev = from > lo ? units[from - 1] : null;
     return next ? next.left - u.left - u.width : prev ? u.left - prev.left - prev.width : 0;
   }
+  // Work in the row's reading direction, using only the layout measured at pickup.
+  // The leading edge must cross the neighbour's midpoint, even for a wide subtree.
+  function dragPreview(units, { from, lo, hi }, delta) {
+    const start = units[from], last = units[hi];
+    const left = Math.min(Math.max(start.left + delta, units[lo].left), last.left + last.width - start.width);
+    let to = lo;
+    for (let k = lo; k <= hi; k++) {
+      if (k === from) continue;
+      const mid = units[k].left + units[k].width / 2;
+      if (k < from ? left >= mid : left + start.width > mid) to++;
+    }
+    return { dx: left - start.left, to };
+  }
   // Same-row order for "Close tabs to the right": Row 1 has main tabs, Row 2 has the open group's subthreads.
   function rowOrder(entries, id) {
     const e = entries.find(x => x.id === id);
@@ -815,13 +828,17 @@
     const maxIndent = Math.max(basePad, Math.floor(barWidth - 26 - needed));
     return Math.max(basePad, Math.min(Math.round(desired), maxIndent));
   }
+  function subDragOffset({ width, desired, count, direction }, dx) {
+    const next = subIndent(width, desired + direction * dx, count);
+    return direction * (next - subIndent(width, desired, count));
+  }
   // ⌘1–⌘8 pick a main tab in Row 1 by position, ⌘9 the last main tab; expanding subthreads below never shifts them.
   function shortcutTarget(entries, digit) {
     const heads = entries.filter(e => e.head);
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, shortcutTarget, urgent,
+    dragPlan, dragPreview, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, subIndent, subDragOffset, shortcutTarget, urgent,
     DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
@@ -1963,18 +1980,28 @@
       reveal(targetEl);
       if (subRoot && active !== subRoot) reveal(subAnchorEl(false));
     }
-    alignSub();    projMenuSync?.();
+    alignSub(); projMenuSync?.();
   }
   let lastSubIndent = '';
-  function alignSub() {
+  function subAnchorLayout() {
     if (subBar.hidden || !subRoot) return;
     const headEl = subAnchorEl(false); if (!headEl) return;
-    const br = subBar.getBoundingClientRect(), pr = headEl.getBoundingClientRect();
-    if (!(br.width > 0) || !(pr.width > 0)) return;
+    const br = subBar.getBoundingClientRect();
+    if (!(br.width > 0) || !(headEl.offsetWidth > 0)) return;
+    // A refresh can land mid-animation. Read the slot, including its positioned project
+    // wrapper, so a temporary translation never becomes permanent Row 2 padding.
+    const parent = headEl.offsetParent;
+    const groupX = parent?.classList.contains('rt-proj-group') ? parent.offsetLeft : 0;
+    const left = list.getBoundingClientRect().left + groupX + headEl.offsetLeft - list.scrollLeft;
     const rtl = getComputedStyle(subBar).direction === 'rtl';
-    const offset = rtl ? br.right - pr.right : pr.left - br.left;
+    const offset = rtl ? br.right - left - headEl.offsetWidth : left - br.left;
     // +8px aligns the vertical stem of the └ branch directly under the parent tab's icon/label start.
-    const px = `${subIndent(br.width, offset + 8, subList.childElementCount)}px`;
+    return { width: br.width, desired: offset + 8, count: subList.childElementCount, direction: rtl ? -1 : 1 };
+  }
+  function alignSub() {
+    if (drag?.moved) return;
+    const anchor = subAnchorLayout(); if (!anchor) return;
+    const px = `${subIndent(anchor.width, anchor.desired, anchor.count)}px`;
     if (px !== lastSubIndent) { lastSubIndent = px; subBar.style.setProperty('--rt-sub-indent', px); }
   }
   function reveal(item) {
@@ -2635,20 +2662,27 @@
   function startDrag() {
     const d = drag, plan = rowDragPlan(d);
     if (!plan) return;
+    const style = getComputedStyle(d.item.parentElement);
+    d.direction = style.direction === 'rtl' ? -1 : 1;
     const built = plan.units.map((ids, idx) => {
       const els = plan.blockEls ? [plan.blockEls[idx]].filter(Boolean) : ids.map(i => nodes.get(i)?.item).filter(Boolean);
       if (!els.length) return null;
       const left = Math.min(...els.map(el => el.offsetLeft)), right = Math.max(...els.map(el => el.offsetLeft + el.offsetWidth));
-      return { els, left, width: right - left };
+      return { els, left: d.direction === 1 ? left : -right, width: right - left };
     });
     if (built.some(u => !u)) return;
     d.moved = true; d.plan = plan; d.units = built;
     d.items = d.units.flatMap(u => u.els);
+    if (d.list === list && d.id === subRoot) {
+      d.sub = subAnchorLayout();
+      if (d.sub) d.items.push(subMark, subList);
+    }
     d.from = d.to = plan.from;
     const u = d.units[d.from];
     d.els = u.els; d.width = u.width;
-    d.min = d.units[plan.lo].left; d.end = d.units[plan.hi].left + d.units[plan.hi].width;
-    d.gap = unitGap(d.units, d.from, plan.lo, plan.hi);
+    // The margins around a project belong to the wrapper, not to a passing tab.
+    const gap = parseFloat(style.columnGap);
+    d.gap = Number.isFinite(gap) ? gap : unitGap(d.units, d.from, plan.lo, plan.hi);
     d.scroll0 = d.list.scrollLeft;
     // The titlebar is a window drag region: the system takes mouse events over it, and a
     // release there would never reach the page. Switch drag regions off until the drop.
@@ -2686,25 +2720,22 @@
     if (out) ghost.style.transform = `translate(${Math.round(d.x + 12)}px, ${Math.round(d.y + 8)}px)`;
   }
   function dragUpdate() {
-    const d = drag, start = d.units[d.from].left, move = s => { for (const el of d.els) el.style.translate = s; };
+    const d = drag;
     if (d.out) {
-      move('');
-      if (d.to !== d.from) { d.to = d.from; d.units.forEach((u, k) => { if (k !== d.from) for (const el of u.els) el.style.translate = ''; }); }
+      for (const el of d.items) el.style.translate = '';
+      d.to = d.from;
       return;
     }
-    const left = Math.min(Math.max(start + d.x - d.startX + d.list.scrollLeft - d.scroll0, d.min), d.end - d.width);
-    move(`${left - start}px`);
-    // Swap with a neighbour once the leading edge crosses its midpoint. Testing the dragged tab's
-    // centre instead never reaches the last slot: the clamp stops it exactly on the last midpoint.
-    let to = d.plan.lo;
-    d.units.forEach((u, k) => {
-      if (k < d.plan.lo || k > d.plan.hi || k === d.from) return;
-      const mid = u.left + u.width / 2;
-      if (k < d.from ? left >= mid : left + d.width > mid) to++;
-    });
+    const scroll = d.list.scrollLeft - d.scroll0;
+    const { dx, to } = dragPreview(d.units, d.plan, d.direction * (d.x - d.startX + scroll));
+    const move = d.direction * dx;
+    for (const el of d.els) el.style.translate = `${move}px`;
+    // Row 2 sits outside the scrolling list. Move its contents together and leave the
+    // background and border in place. The drop refresh commits the new indentation.
+    if (d.sub) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move - scroll)}px`;
     if (to === d.to) return;
     d.to = to;
-    const shift = d.width + d.gap;
+    const shift = d.direction * (d.width + d.gap);
     d.units.forEach((u, k) => {
       if (k === d.from) return;
       const s = d.from < k && k <= to ? -shift : to <= k && k < d.from ? shift : 0;

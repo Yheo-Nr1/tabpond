@@ -333,6 +333,28 @@ test('collapsing with other subthreads to hide keeps the one on screen', () => {
   assert.equal(m.collapseLeavesAll(tabs, lineage, 'a1', 'a'), false);
 });
 
+test('drag preview crosses a project as one block and reverses without accumulating offsets', () => {
+  const units = [{ left: 0, width: 100 }, { left: 106, width: 320 }, { left: 432, width: 100 }];
+  const plan = { from: 0, lo: 0, hi: 2 };
+  // The project midpoint is 266. The leading edge must pass it to swap.
+  eq(m.dragPreview(units, plan, 166), { dx: 166, to: 0 });
+  eq(m.dragPreview(units, plan, 167), { dx: 167, to: 1 });
+  eq(m.dragPreview(units, plan, 900), { dx: 432, to: 2 });
+  eq(m.dragPreview(units, plan, 40), { dx: 40, to: 0 });
+  eq(m.dragPreview(units, { ...plan, from: 2 }, -900), { dx: -432, to: 0 });
+});
+
+test('a Row 2 subtree stays between siblings of the same parent in either reading direction', () => {
+  const units = [0, 102, 306, 408].map((left, i) => ({ left, width: i === 1 ? 202 : 100 }));
+  const plan = { from: 1, lo: 1, hi: 2 };
+  eq(m.dragPreview(units, plan, -150), { dx: 0, to: 1 });
+  eq(m.dragPreview(units, plan, 90), { dx: 90, to: 2 });
+  eq(m.dragPreview(units, plan, 400), { dx: 102, to: 2 });
+  const rtl = units.map(u => ({ ...u, left: u.left - 508 }));
+  eq(m.dragPreview(rtl, plan, 400), { dx: 102, to: 2 });
+  eq(m.dragPreview(units, { ...plan, hi: 1 }, 90), { dx: 0, to: 1 });
+});
+
 test('drag gap stays inside the units a tab can swap with', () => {
   // a (head) at 0..100, a1 98..198, a2 196..296 (subthread tabs overlap by the -2px margin
   // that eats the 2px gap), b 298..398.
@@ -549,6 +571,18 @@ test('subIndent aligns Row 2 under the expanded parent tab and clamps when space
   assert.equal(m.subIndent(900, 228, 10), 14);
   // Parent scrolled off to the left (negative offset) -> clamped to 14.
   assert.equal(m.subIndent(900, -50, 1), 14);
+});
+
+test('Row 2 follows the parent only as far as the available space allows', () => {
+  const anchor = { width: 900, count: 3, desired: 228, direction: 1 };
+  assert.equal(m.subDragOffset(anchor, 50), 50);
+  assert.equal(m.subDragOffset(anchor, 300), 90);
+  assert.equal(m.subDragOffset(anchor, -300), -214);
+  assert.equal(m.subDragOffset({ ...anchor, direction: -1 }, -300), -90);
+  // A parent that starts past the clamp has to come back into range first.
+  assert.equal(m.subDragOffset({ ...anchor, desired: 400 }, -50), 0);
+  assert.equal(m.subDragOffset({ ...anchor, desired: 400 }, -100), -18);
+  assert.equal(m.subDragOffset({ ...anchor, count: 10 }, 200), 0);
 });
 
 test('styles cover the downward sub-row, discovered bubbles, one-shot animation and floating island offsets', () => {
