@@ -138,6 +138,14 @@
     return pop;
   };
 
+  // E: B's layout on A's light glass: centred on the parent, stacked initials, follows the theme.
+  V.e = (g, ctx) => {
+    const pop = V.b(g, ctx); pop.className = 'pop pop-e';
+    const place = ctx.place;
+    ctx.place = () => { place(); const p = ctx.parentRect; pop.style.setProperty('--tx', Math.max(18, Math.min(p.left + p.width / 2 - pop.offsetLeft, pop.offsetWidth - 18)) + 'px'); };
+    return pop;
+  };
+
   // C: card hanging from the parent with a notch; unopened ones in a drawer that slides down inside it.
   V.c = (g, ctx) => {
     const pop = $('div', 'pop pop-c'); pop.setAttribute('aria-label', g.title + ' 的子对话');
