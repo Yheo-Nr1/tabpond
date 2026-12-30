@@ -1836,6 +1836,13 @@
     const visibleIds = new Set([...visibleHeads.map(e => e.id), ...subs.map(e => e.id)]);
     for (const [id, n] of nodes) if (!visibleIds.has(id)) { n.item.remove(); nodes.delete(id); }
     const nextSubRoot = subs[0]?.root || '';
+    const changedRoot = nextSubRoot !== subRoot;
+    if (changedRoot) {
+      for (const el of [subMark, subList]) {
+        settling.get(el)?.animation.cancel();
+        settling.delete(el);
+      }
+    }
     subRoot = nextSubRoot;
     const wasSubHidden = subBar.hidden;
     const titleOf = id => { const t = tabById(id); return t ? t.title || str.untitled : ''; };
@@ -1980,7 +1987,17 @@
       reveal(targetEl);
       if (subRoot && active !== subRoot) reveal(subAnchorEl(false));
     }
-    alignSub(); projMenuSync?.();
+    const anchor = alignSub();
+    // Opening a different thread can reveal Row 2 while its parent is still sliding.
+    // Join the same animation at its current time, including a moving project wrapper.
+    if (changedRoot && anchor) {
+      const slide = settling.get(anchor.headEl) || settling.get(anchor.headEl.parentElement);
+      if (slide) {
+        const dx = subDragOffset(anchor, slide.dx);
+        for (const el of [subMark, subList]) settle(el, dx, slide.animation);
+      }
+    }
+    projMenuSync?.();
   }
   let lastSubIndent = '';
   function subAnchorLayout() {
@@ -1996,13 +2013,14 @@
     const rtl = getComputedStyle(subBar).direction === 'rtl';
     const offset = rtl ? br.right - left - headEl.offsetWidth : left - br.left;
     // +8px aligns the vertical stem of the └ branch directly under the parent tab's icon/label start.
-    return { width: br.width, desired: offset + 8, count: subList.childElementCount, direction: rtl ? -1 : 1 };
+    return { root: subRoot, headEl, left, width: br.width, desired: offset + 8, count: subList.childElementCount, direction: rtl ? -1 : 1 };
   }
   function alignSub() {
     if (drag?.moved) return;
     const anchor = subAnchorLayout(); if (!anchor) return;
     const px = `${subIndent(anchor.width, anchor.desired, anchor.count)}px`;
     if (px !== lastSubIndent) { lastSubIndent = px; subBar.style.setProperty('--rt-sub-indent', px); }
+    return anchor;
   }
   function reveal(item) {
     const box = item?.closest('.rt-list'); if (!box) return;
@@ -2319,6 +2337,18 @@
   // the pointer comes back with no button down, pointer capture is lost, or the window loses focus.
   let drag = null;
   const settling = new Map();
+  function settle(el, dx, syncWith) {
+    if (!el.isConnected || !el.animate || Math.abs(dx) < 0.5) return;
+    const animation = el.animate({ translate: [`${dx}px`, '0px'] },
+      { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+    if (syncWith?.currentTime != null) animation.currentTime = syncWith.currentTime;
+    settling.set(el, { animation, dx });
+    animation.onfinish = animation.oncancel = () => {
+      if (settling.get(el)?.animation !== animation) return;
+      settling.delete(el);
+      el.classList.remove('rt-lifted');
+    };
+  }
   function stopSettling(next) {
     // On a quick re-grab, let the neighbours start their next CSS transition where
     // their previous drop animation was interrupted.
@@ -2330,7 +2360,7 @@
       }
     }
     const affected = next && new Set(next.items);
-    for (const [el, animation] of settling) {
+    for (const [el, { animation }] of settling) {
       // A drag inside a project or Row 2 must not snap its moving container into place.
       if (affected && !affected.has(el)) continue;
       settling.delete(el);
@@ -2690,7 +2720,7 @@
     if (built.some(u => !u)) return;
     d.moved = true; d.plan = plan; d.units = built;
     d.items = d.units.flatMap(u => u.els);
-    if (d.list === list && d.id === subRoot) {
+    if (d.list === list && subRoot) {
       d.sub = subAnchorLayout();
       if (d.sub) d.items.push(subMark, subList);
     }
@@ -2725,6 +2755,12 @@
       const scrolling = v && d.list.scrollWidth > d.list.clientWidth;
       if (scrolling) d.list.scrollLeft += Math.max(-14, Math.min(14, v / 2.5));
       if (scrolling || d.movingParent) dragUpdate();
+      // Selection can change between the press and the drag threshold. Follow the
+      // actual slide of the other tab or its project, even with the pointer at rest.
+      if (d.sub && d.id !== d.sub.root) {
+        const dx = d.sub.headEl.getBoundingClientRect().left - d.sub.left;
+        subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, dx)}px`;
+      }
       d.raf = requestAnimationFrame(step);
     };
     d.raf = requestAnimationFrame(step);
@@ -2765,7 +2801,7 @@
     for (const el of d.els) el.style.translate = `${move}px`;
     // Row 2 sits outside the scrolling list. Move its contents together and leave the
     // background and border in place. The drop refresh commits the new indentation.
-    if (d.sub) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move + parentX - scroll)}px`;
+    if (d.sub && d.id === d.sub.root) subMark.style.translate = subList.style.translate = `${subDragOffset(d.sub, move + parentX - scroll)}px`;
     if (to === d.to) return;
     d.to = to;
     const shift = d.width + d.gap;
@@ -2810,15 +2846,8 @@
     if (!detach && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       const offsets = d.items.map((el, i) => before[i] - el.getBoundingClientRect().left);
       d.items.forEach((el, i) => {
-        if (!el.isConnected || !el.animate || Math.abs(offsets[i]) < 0.5) return;
-        const animation = el.animate({ translate: [`${offsets[i]}px`, '0px'] },
-          { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
-        settling.set(el, animation);
-        animation.onfinish = animation.oncancel = () => {
-          if (settling.get(el) !== animation) return;
-          settling.delete(el);
-          el.classList.remove('rt-lifted');
-        };
+        if ((el === subMark || el === subList) && d.sub.root !== subRoot) return;
+        settle(el, offsets[i]);
       });
     }
     for (const el of d.els) if (!settling.has(el)) el.classList.remove('rt-lifted');

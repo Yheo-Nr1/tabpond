@@ -138,6 +138,7 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
       dataset: {},
       style: { setProperty(k, v) { this[k] = v; } },
       children,
+      get childElementCount() { return children.length; },
       scrollLeft: 0,
       scrollWidth: 900,
       clientWidth: 900,
@@ -405,7 +406,8 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     observe() { this.live = true; }
     disconnect() { this.live = false; }
   }
-  const timers = [];
+  const timers = [], frames = new Map();
+  let nextFrame = 0;
   let nowMs = 1000, computedOverride = {};
   const sandbox = {
     window: win, document: doc, navigator: { language: 'en', userAgent: 'Mozilla/5.0 (Macintosh)' },
@@ -414,7 +416,8 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     get localStorage() { return win.localStorage; },
     sessionStorage: { getItem: () => null, setItem: () => {} },
     getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr', ...computedOverride }),
-    requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    requestAnimationFrame(fn) { frames.set(++nextFrame, fn); return nextFrame; },
+    cancelAnimationFrame(id) { frames.delete(id); },
     setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
     performance: { now: () => nowMs },
     innerWidth: 1200, innerHeight: 800,
@@ -429,6 +432,11 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     setStorageDown(on) { storageDown = !!on; },
     setComputed(o) { computedOverride = o; },
     advanceTime(ms) { nowMs += ms; },
+    frame() {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      for (const fn of callbacks) fn(nowMs);
+    },
     triggerMutation(target) {
       const t = target || doc.querySelector('[data-cx-region="sidebar"]') || body;
       for (const o of observers) if (o.live) o.cb([{ type: 'childList', target: t }]);
@@ -1317,6 +1325,7 @@ function projectDrag(t, { rtl = false, reduced = false } = {}) {
   t.after(env.start());
   const list = env.doc.querySelector('.rt-list'), [group, a, c] = list.children;
   const [, b, q] = group.children;
+  b.offsetParent = q.offsetParent = group;
   const row = env.doc.querySelector('.rt-sub'), [mark, subs] = row.children;
   list.setRect({ left: 10, width: 900 });
   row.setRect({ left: 0, width: 920 });
@@ -1330,9 +1339,9 @@ function projectDrag(t, { rtl = false, reduced = false } = {}) {
 }
 
 test('A project settles as one block even when a member is grabbed mid-slide', t => {
-  const { env, list, group, a, b, c, row } = projectDrag(t);
+  const { env, list, group, a, b, c, row, mark, subs } = projectDrag(t);
   const frames = [];
-  const slide = { cancel() { this.cancelled = true; } };
+  const slide = { currentTime: 36, cancel() { this.cancelled = true; } };
   group.getBoundingClientRect = () => ({ left: list.children[0] === a ? 106 : group.style.translate ? 37 : 0 });
   group.animate = keyframes => { frames.push(keyframes.translate); return slide; };
   pointer(a, 'down', 300);
@@ -1341,14 +1350,26 @@ test('A project settles as one block even when a member is grabbed mid-slide', t
   assert.equal(group.style.translate, '106px');
   assert.equal(c.style.translate, '4px');
   assert.ok(!b.style.translate);
+  group.setRect({ left: 106 });
   pointer(a, 'up', 20);
   assert.equal(list.children[0], a);
   eq(frames, [['-69px', '0px']]);
 
   env.setComputed({ translate: '-50px', columnGap: '2px' });
+  const joined = [];
+  for (const el of [mark, subs]) el.animate = frames => {
+    const animation = { frames, cancel() { this.cancelled = true; } };
+    joined.push(animation);
+    return animation;
+  };
   pointer(b, 'down', 130);
+  eq(joined.map(anim => [anim.frames.translate, anim.currentTime]), [
+    [['-69px', '0px'], 36], [['-69px', '0px'], 36],
+  ]);
   pointer(b, 'move', 150);
   assert.ok(!slide.cancelled);
+  assert.ok(joined.every(anim => anim.cancelled), 'direct dragging takes over Row 2');
+  assert.equal(subs.style.translate, '-30px');
   assert.equal(b.style.translate, '20px');
   // The container advances 12px while the pointer stays put.
   env.setComputed({ translate: '-38px' });
@@ -1379,6 +1400,62 @@ test('Reduced motion skips drop animations when a project returns to first place
   assert.equal(list.children[0], group);
   assert.equal(group.style.translate, '');
   assert.ok(!a.classList.contains('rt-lifted'));
+});
+
+for (const rtl of [false, true]) {
+  test(`Row 2 follows a parent dragged inside its project (${rtl ? 'RTL' : 'LTR'})`, t => {
+    const { env, list, b, q, group, row, mark, subs } = projectDrag(t, { rtl });
+    const sign = rtl ? -1 : 1;
+    // Offset from the leading edge = 10px list inset + 58px inside the group + 8px.
+    assert.equal(row.style['--rt-sub-indent'], '76px');
+    const start = b.offsetLeft + 20;
+    pointer(b, 'down', start);
+    pointer(b, 'move', start + sign * 70);
+    assert.equal(b.style.translate, sign * 70 + 'px');
+    assert.equal(q.style.translate, -sign * 102 + 'px');
+    assert.equal(subs.style.translate, sign * 70 + 'px');
+    assert.equal(mark.style.translate, subs.style.translate);
+    list.scrollLeft = sign * 10;
+    pointer(b, 'move', start + sign * 70);
+    assert.equal(b.style.translate, sign * 80 + 'px');
+    assert.equal(subs.style.translate, sign * 70 + 'px', 'Row 2 does not inherit Row 1 scroll');
+    b.setRect({ left: q.offsetLeft });
+    pointer(b, 'up', start + sign * 70);
+    assert.equal(group.children[2], b);
+    assert.equal(row.style['--rt-sub-indent'], '168px');
+    assert.equal(mark.style.translate, '');
+    assert.equal(subs.style.translate, '');
+    env.frame();
+    assert.equal(subs.style.translate, '');
+  });
+}
+
+test('A session change before pickup lets Row 2 follow a neighbouring project through the drop', t => {
+  const { env, group, a, b, row, mark, subs } = projectDrag(t);
+  pointer(a, 'down', 300);
+  assert.ok(row.hidden);
+  // The host first confirms A, then switches back to B before the drag starts.
+  for (const id of ['a', 'b']) {
+    env.setWebSession({ id, title: id.toUpperCase() });
+    env.triggerMutation();
+  }
+  assert.ok(!row.hidden);
+  pointer(a, 'move', 20);
+  assert.equal(group.style.translate, '106px');
+  // The project has moved only 37px. Track its painted position while the pointer rests.
+  b.getBoundingClientRect = () => ({ left: 10 + 58 + 37 });
+  env.frame();
+  assert.equal(mark.style.translate, '37px');
+  assert.equal(subs.style.translate, '37px');
+  const slides = [];
+  for (const el of [mark, subs]) {
+    el.getBoundingClientRect = () => ({ left: parseFloat(row.style['--rt-sub-indent']) + (parseFloat(el.style.translate) || 0) });
+    el.animate = frames => { slides.push(frames.translate); return { cancel() {} }; };
+  }
+  group.setRect({ left: 106 });
+  pointer(a, 'up', 20);
+  assert.equal(row.style['--rt-sub-indent'], '182px');
+  eq(slides, [['-69px', '0px'], ['-69px', '0px']]);
 });
 
 test('Dropping mid-slide starts both tabs at their painted positions and clears the preview', () => {
