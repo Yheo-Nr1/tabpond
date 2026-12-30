@@ -419,18 +419,16 @@
   }
   // What the bar shows, in order. Every group's lead tab (its main thread; the first tab if the main
   // thread has none) carries the number of its other tabs and the most urgent state among the hidden
-  // ones. `isOpen(root)`: the group was expanded.
+  // ones. `isOpen(root)`: the user expanded the group with its badge. Subthreads show only then
+  // (and only for the group on screen): selecting one never opens the island by itself.
   function shown(tabs, lineage, active, isOpen) {
     const here = active ? rootOf(active, lineage) : null;
-    const chain = new Set(active ? [active, ...ancestors(active, lineage)] : []);
     const out = [];
     for (const [root, members] of groupsOf(tabs, lineage)) {
       const lead = members.find(t => t.id === root) || members[0];
-      const rest = members.filter(t => t !== lead), wanted = root === here && !!isOpen(root);
-      const visible = rest.filter(t => wanted || (root === here && chain.has(t.id)));
-      // Expanded as far as the screen goes: also when every subthread tab shows anyway (the one on
-      // screen and its ancestors are all there is), so the badge never offers to show nothing more.
-      const open = root === here && rest.length > 0 && (wanted || visible.length === rest.length);
+      const rest = members.filter(t => t !== lead);
+      const open = root === here && rest.length > 0 && !!isOpen(root);
+      const visible = open ? rest : [];
       const summary = rest.filter(t => !visible.includes(t)).reduce((s, t) => urgent(s, t.status || ''), '');
       out.push({ id: lead.id, tab: lead, root, head: true, depth: 0, kids: rest.length, open, summary, parent: '' });
       for (const t of visible) out.push({ id: t.id, tab: t, root, head: false, depth: ancestors(t.id, lineage).length,
@@ -438,21 +436,14 @@
     }
     return out;
   }
-  // Collapsing the group on screen hides nothing when all its subthread tabs are the one on screen
-  // and its ancestors.
-  function collapseLeavesAll(tabs, lineage, active, root) {
-    const list = shown(tabs, lineage, active, () => false), lead = list.find(e => e.head && e.root === root);
-    return !!lead && lead.kids > 0 && list.filter(e => !e.head && e.root === root).length === lead.kids;
-  }
   // What a press on a group's badge does. Group not on screen: open its main thread, expanded.
-  // On screen and collapsed: expand. On screen and expanded (or showing everything anyway):
-  // collapse, and go back to the main thread when collapsing would hide nothing otherwise.
+  // On screen: expand or collapse, staying on the thread shown (a hidden subthread keeps its
+  // parent tab marked).
   function toggleAction(tabs, lineage, active, isOpen, id) {
     const root = rootOf(id, lineage);
     if (!active || rootOf(active, lineage) !== root) return { expand: true, go: id };
     const lead = shown(tabs, lineage, active, isOpen).find(e => e.head && e.root === root);
-    if (!lead?.open) return { expand: true, go: '' };
-    return { expand: false, go: collapseLeavesAll(tabs, lineage, active, root) ? lead.id : '' };
+    return { expand: !lead?.open, go: '' };
   }
   // A drag's neighbour gap, taken inside the units it can swap with: inside a group the subthread
   // tabs sit closer together than the group sits to the next tab.
@@ -573,21 +564,6 @@
     const byId = new Map(tabs.map(t => [t.id, t]));
     let k = 0;
     return [...groups.values()].flat().map(t => moving.has(t.id) ? byId.get(now[k++]) : t);
-  }
-  // The sidebar's own expand or collapse of a main thread wins when it changes; the bar's toggle
-  // wins until then, so the two never fight. The first state seen for a main thread is only a
-  // baseline: groups start collapsed (or as saved), whatever the sidebar shows on load. Only main
-  // threads in `tracked` (those with a tab) take a change; others just update their baseline.
-  // `side`: root -> expanded in the sidebar; `seen`: last sidebar states. Returns whether
-  // `expanded` changed.
-  function followSidebar(expanded, seen, side, tracked) {
-    let changed = false;
-    for (const [root, open] of side) {
-      const before = seen.get(root); seen.set(root, open);
-      if (before === undefined || before === open || (tracked && !tracked.has(root))) continue;
-      if (expanded[root] !== open) { expanded[root] = open; changed = true; }
-    }
-    return changed;
   }
   // CodexHost Web sidebar row: data-row-key "session:<id>" (in a project) or "recent:<id>", with
   // data-thread-parent on a child row, data-thread-depth, and aria-expanded on a row with children.
@@ -839,13 +815,6 @@
     return items.map((t, i) => ({ t, i, r: RANK[t.status || ''] || 0 }))
       .sort((a, b) => (b.r - a.r) || (a.i - b.i)).slice(0, max).map(x => x.t);
   }
-  // First character of a title for its stack bubble (a whole grapheme, so emoji and accents survive).
-  function initialOf(title) {
-    const s = String(title || '').trim();
-    if (!s) return '·';
-    try { for (const g of new Intl.Segmenter().segment(s)) return g.segment.toLocaleUpperCase(); } catch {}
-    return Array.from(s)[0].toLocaleUpperCase();
-  }
   // A Row 2 drag plan without the units the island keeps out of sight (unopened subthreads in the
   // stack): the dragged tab only trades places with tabs on screen, and hidden ones keep their slots.
   function visiblePlan(plan, isShown) {
@@ -867,7 +836,7 @@
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, dragPreview, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, stashPick, initialOf, visiblePlan, shortcutTarget, urgent,
+    dragPlan, dragPreview, applyDrop, toggleAction, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, stashPick, visiblePlan, shortcutTarget, urgent,
     DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
@@ -901,7 +870,7 @@
   // Subthread groups: lineage (thread -> parent), what the sidebar taught us this session, which
   // groups are expanded (saved per main thread; absent means collapsed), custom Row 2 drag order
   // per main thread, stable first-seen discovery sequence, and what the bar shows.
-  const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), learnedProject = new Map(), projectNames = new Map(), sideSeen = new Map(), firstSeen = new Map();
+  const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), learnedProject = new Map(), projectNames = new Map(), firstSeen = new Map();
   const expanded = restoreGroups(readStore(groupKey));
   let subOrder = restoreSubOrder(readStore(subOrderKey));
   let lineage = lineageFrom(new Map(), null, tabs, learned), discovered = [], viewTabs = tabs, entries = [], visibleHeads = [], projectBlocks = null, subRoot = '';
@@ -1049,6 +1018,16 @@
     return '';
   }
   // Tabs for rooms show a group glyph where threads show their agent's logo.
+  // The harness logo for a subthread in the island's stack and its menu; a neutral agent glyph
+  // when there is none (no harness, catalog not loaded yet, or agent icons switched off).
+  // `kind` is what was drawn: a harness id, or '' for the glyph, so the stack knows when to redraw.
+  function threadIcon(agent) {
+    const logo = prefs.showAgentIcons && agent ? agentIcon(agent) : null;
+    if (logo) return { el: logo, kind: agent };
+    const span = document.createElement('span'); span.className = 'rt-agent rt-agent-generic'; span.setAttribute('aria-hidden', 'true');
+    span.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><rect x="2.4" y="3.6" width="11.2" height="9" rx="3" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.6v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="8.1" r=".95" fill="currentColor"/><circle cx="10" cy="8.1" r=".95" fill="currentColor"/></svg>';
+    return { el: span, kind: '' };
+  }
   function groupIcon() {
     const span = document.createElement('span'); span.className = 'rt-agent rt-group';
     span.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2" stroke="currentColor" stroke-width="1.3"/><circle cx="10.8" cy="6.6" r="1.9" stroke="currentColor" stroke-width="1.3"/><path d="M2.2 12.6c.4-2 1.7-3.1 3.3-3.1s2.9 1.1 3.3 3.1M9.4 12.6c.3-1.4 1.2-2.2 2.4-2.2 1.1 0 1.9.8 2.2 2.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -1903,12 +1882,13 @@
     // Unopened subthreads wait in the island's stack; one that is selected shows as a tab.
     const shownSubs = subs.filter(e => !e.tab.discovered || e.id === active), stashFocused = focused === stashBtn;
     const headFocusId = (headFocused && visibleHeads.some(e => e.id === headFocused)) ? headFocused
-      : visibleHeads.find(e => e.id === active)?.id || visibleHeads.find(e => e.root === subRoot)?.id || visibleHeads[0]?.id || '';
+      : visibleHeads.find(e => e.id === active)?.id || visibleHeads.find(e => e.root === (subRoot || activeRoot))?.id || visibleHeads[0]?.id || '';
     const subFocusId = stashFocused ? '' : (subFocused && shownSubs.some(e => e.id === subFocused)) ? subFocused
       : shownSubs.find(e => e.id === active)?.id || shownSubs[0]?.id || '';
     for (const e of [...visibleHeads, ...subs]) {
       const tab = e.tab, n = node(tab.id), title = tab.draft ? str.add : tab.title || str.untitled, on = tab.id === active;
-      const isGroupOpen = e.head && e.root === subRoot, ancestorOn = isGroupOpen && !on, isDisc = !!tab.discovered;
+      // The parent tab reads as selected while any thread of its group is on screen, island open or not.
+      const isGroupOpen = e.head && e.root === subRoot, ancestorOn = e.head && !on && !!activeRoot && e.root === activeRoot, isDisc = !!tab.discovered;
       if (n.title !== title || n.lang !== lang) {
         n.title = title; n.lang = lang; n.label.textContent = title;
         n.open.setAttribute('aria-label', title); n.closeKey = '';
@@ -2022,7 +2002,7 @@
     const focusInSub = !subs.length && subBar.contains(document.activeElement);
     subBar.hidden = !subs.length;
     if (subs.length) {
-      bar.dataset.rows = '2';
+      bar.dataset.island = 'open';
       subList.setAttribute('aria-label', fmt(str.subOf, { t: titleOf(subRoot) }));
       if (wasSubHidden) {
         subBar.classList.add('rt-sub-enter');
@@ -2030,7 +2010,7 @@
         subEnterTimer = setTimeout(() => subBar.classList.remove('rt-sub-enter'), 180);
       }
     } else {
-      delete bar.dataset.rows;
+      delete bar.dataset.island;
       clearTimeout(subEnterTimer);
       subBar.classList.remove('rt-sub-enter');
       if (focusInSub) (nodes.get(active)?.open || subAnchorEl(true) || list.querySelector('.rt-open[tabindex="0"]') || list.querySelector('.rt-open'))?.focus({ preventScroll: true });
@@ -2040,7 +2020,7 @@
     if (active !== scrolledTo) {
       scrolledTo = active;
       const ap = prefs.groupByProject && activeRoot ? projectOf(activeRoot) : null;
-      const targetEl = nodes.get(active)?.item || (ap ? projNodes.get(ap.key)?.wrap : null);
+      const targetEl = nodes.get(active)?.item || nodes.get(activeRoot)?.item || (ap ? projNodes.get(ap.key)?.wrap : null);
       reveal(targetEl);
       if (subRoot && active !== subRoot) reveal(subAnchorEl(false));
     }
@@ -2055,8 +2035,8 @@
     }
     projMenuSync?.();
   }
-  // The island's stack: up to three bubbles (first letter of the title, ringed in the thread's
-  // state colour), "+N" for the rest. Rebuilt only when what it shows changes. `stashPressClosed`:
+  // The island's stack: up to three bubbles (the thread's harness logo or a neutral glyph, ringed
+  // in the thread's state colour), "+N" for the rest. Rebuilt only when what it shows changes. `stashPressClosed`:
   // the last pointer press landed on the stack and closed its menu, so its click must not reopen it.
   let stashKey = '', stashPressClosed = false, syncingMenu = false;
   function stashed() { return entries.filter(e => !e.head && e.root === subRoot && e.tab.discovered && e.id !== active); }
@@ -2077,15 +2057,18 @@
       else syncStashMenu(hidden);
     }
     const pick = stashPick(hidden.map(e => e.tab));
-    const key = hidden.length ? [lang, hidden.length, ...pick.map(t => [t.id, t.status || '', t.title || ''].join('\u0001'))].join('\u0002') : '';
+    // Each bubble shows the harness logo; a logo still loading counts as the glyph, so the key
+    // changes (and the stack redraws) once it arrives.
+    const icons = pick.map(t => threadIcon(t.agent));
+    const key = hidden.length ? [lang, hidden.length, ...pick.map((t, i) => [t.id, t.status || '', icons[i].kind].join('\u0001'))].join('\u0002') : '';
     if (key === stashKey) return;
     stashKey = key;
     if (!hidden.length) { stashBtn.replaceChildren(); return; }
     const label = fmt(str.stash, { n: hidden.length });
     stashBtn.title = label; stashBtn.setAttribute('aria-label', label);
-    const bubbles = pick.map(t => {
+    const bubbles = pick.map((t, i) => {
       const b = document.createElement('span'); b.className = 'rt-ava'; b.setAttribute('aria-hidden', 'true');
-      b.textContent = initialOf(t.title || str.untitled);
+      b.append(icons[i].el);
       if (t.status) b.dataset.state = t.status;
       return b;
     });
@@ -2348,10 +2331,7 @@
     const disc = discoverFrom(rows, tree, learnedInfo, lineage, goneIds, goneId, overflowParents, nid => webInfo(nid, rows, session));
     discovered = stableDiscovered(disc, firstSeen);
     syncView();
-    // The sidebar's expand and collapse of a main thread's row (rows without children have no state).
-    const side = new Map();
-    for (const [rid, r] of rows) if (r.open !== undefined && !lineage.has(rid)) side.set(rid, r.open);
-    followSidebar(expanded, sideSeen, side, new Set(tabs.map(t => t.id)));
+    // The island opens only from the badge: the sidebar's expand and collapse of a row is not followed.
     render(); persist(); layout();
   }
   // A popped-out window asked to move its thread back: it becomes a tab here again and opens.
@@ -2679,9 +2659,12 @@
   function stashItem(e) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'rt-menu-thread'; b.setAttribute('role', 'menuitem'); b.tabIndex = -1;
     b.dataset.id = e.id;
+    // The harness logo leads the row, aligned with the text; the state sits on it as a small badge.
+    const ico = document.createElement('span'); ico.className = 'rt-menu-ico'; ico.setAttribute('aria-hidden', 'true');
     const dot = document.createElement('span'); dot.className = 'rt-dot'; dot.hidden = true;
+    ico.append(dot);
     const label = document.createElement('span'); label.className = 'rt-menu-label';
-    b.append(dot, label);
+    b.append(ico, label);
     fillStashItem(b, e);
     b.addEventListener('click', () => {
       // The list may have changed since the menu was drawn: only open what still waits in the stack.
@@ -2697,6 +2680,14 @@
     if (b.title !== title) b.title = title;
     if (label.textContent !== title) label.textContent = title;
     setDot(dot, e.tab.status || '');
+    // Same logo as the stack, redrawn only when the harness (or its availability) changes.
+    const want = prefs.showAgentIcons && e.tab.agent ? e.tab.agent : '';
+    if (b.iconFor !== want || b.iconKind !== want) {
+      const icon = threadIcon(e.tab.agent);
+      const ico = b.querySelector('.rt-menu-ico');
+      ico.querySelector('.rt-agent')?.remove(); ico.prepend(icon.el);
+      b.iconFor = want; b.iconKind = icon.kind;
+    }
   }
   // Bring an open stack menu up to date in place: titles, states and members by id, focus kept on
   // the same thread (or its neighbour when that one left the stack).
