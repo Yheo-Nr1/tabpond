@@ -1382,6 +1382,32 @@ test('Web project menu opens the matching workspace draft and leaves focus in th
   } finally { dispose(); }
 });
 
+test('Losing the workspace action keeps the project menu open and its other commands usable', () => {
+  const { env, dispose, menu, open, head, calls, row, button } = projectChatFixture();
+  try {
+    const [create, toggle, close] = open();
+    create.focus();
+    button.remove();
+    env.triggerMutation();
+    assert.equal(menu.hidden, false);
+    assert.equal(create.disabled, true);
+    assert.ok(env.doc.activeElement === toggle);
+    assert.equal(close.disabled, false);
+    toggle.dispatchEvent({ type: 'keydown', key: 'ArrowUp' });
+    assert.ok(env.doc.activeElement.classList.contains('rt-swatch'));
+    row.append(button);
+    env.triggerMutation();
+    assert.equal(create.disabled, false);
+    assert.ok(env.doc.activeElement.classList.contains('rt-swatch'));
+    button.remove();
+    env.triggerMutation();
+    toggle.click();
+    assert.equal(head.getAttribute('aria-expanded'), 'false');
+    assert.equal(menu.hidden, true);
+    assert.deepEqual(calls, []);
+  } finally { dispose(); }
+});
+
 test('Web project menu requires a unique live workspace action and never falls back to global New chat', () => {
   const { env, dispose, menu, open, header, calls, group, row, button, makeButton } = projectChatFixture('zh-CN');
   try {
@@ -1418,10 +1444,12 @@ test('Web project menu requires a unique live workspace action and never falls b
     unavailable();
     row.append(button);
     nested.remove();
-    assert.equal(open().length, 3);
+    const [live] = open();
+    assert.equal(live.textContent, '在此项目中新建对话');
     group.remove();
     env.triggerMutation();
-    assert.equal(menu.hidden, true);
+    assert.equal(menu.hidden, false);
+    assert.equal(live.disabled, true);
     unavailable();
     assert.deepEqual(calls, []);
     assert.deepEqual(env.navCalls, []);

@@ -2453,8 +2453,14 @@
     // Kept in step with the bar while open: another window may recolor, collapse or remove the group.
     projMenuSync = () => {
       const live = prefs.groupByProject && projectBlocks?.find(b => b.kind === 'project' && b.key === pKey);
-      if (!live || !projNodes.get(pKey)?.head?.isConnected || (newBtn && !projectChatButton(pKey))) {
+      if (!live || !projNodes.get(pKey)?.head?.isConnected) {
         hideMenu(menu.contains(document.activeElement)); return;
+      }
+      if (newBtn) {
+        const unavailable = !projectChatButton(pKey);
+        // Disabling the focused item first would blur it and dismiss the entire menu.
+        if (unavailable && document.activeElement === newBtn) toggleBtn.focus({ preventScroll: true });
+        if (newBtn.disabled !== unavailable) newBtn.disabled = unavailable;
       }
       const now = projectColorFor(pKey, projectColors);
       // Writes only on change: the bar watches the page, so a needless write would re-render it again.
