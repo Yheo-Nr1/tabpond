@@ -1433,6 +1433,19 @@ test('Losing the workspace action keeps the project menu open and its other comm
   } finally { dispose(); }
 });
 
+test('Clearing session.new hides the project command even when the workspace button still has a label', () => {
+  const { dispose, open, header, button } = projectChatFixture();
+  try {
+    header.removeAttribute('aria-keyshortcuts');
+    button.removeAttribute('aria-keyshortcuts');
+    button.setAttribute('aria-label', 'New session in Same name');
+    assert.deepEqual(open().map(b => b.textContent), ['Collapse group', 'Close group']);
+    header.setAttribute('aria-keyshortcuts', 'Meta+N');
+    button.setAttribute('aria-keyshortcuts', 'Meta+N');
+    assert.equal(open()[0].textContent, 'New chat in this project');
+  } finally { dispose(); }
+});
+
 test('Web project menu requires a unique live workspace action and never falls back to global New chat', () => {
   const { env, dispose, menu, open, header, calls, group, row, button, makeButton } = projectChatFixture('zh-CN');
   try {

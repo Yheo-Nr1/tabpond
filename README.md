@@ -78,6 +78,8 @@ Turn on **Group by project** in the settings and the tabs of each project line u
 
 Projects come from the sidebar: the project lists in the Codex desktop app, the workspaces in CodexHost. A thread the bar can't place stays ungrouped instead of landing in the wrong group.
 
+In **CodexHost Web**, right-click a group name and choose **New chat in this project**. The draft opens as a tab in that group. CodexHost may reuse an existing blank draft. The command appears only when the bar can identify the workspace's New Session button in the sidebar. Clearing the **New Session** shortcut in CodexHost hides the command.
+
 <p align="center">
   <img alt="The tab bar in CodexHost with three project groups in blue, orange and green; the orange one is folded to its name, a count of 2 and an orange dot, and its right-click menu shows nine color swatches, Expand group and Close group" src="assets/web-projects-cutout.png" width="860">
 </p>
