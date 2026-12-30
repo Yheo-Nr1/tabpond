@@ -839,13 +839,6 @@
     return items.map((t, i) => ({ t, i, r: RANK[t.status || ''] || 0 }))
       .sort((a, b) => (b.r - a.r) || (a.i - b.i)).slice(0, max).map(x => x.t);
   }
-  // First character of a title for its stack bubble (a whole grapheme, so emoji and accents survive).
-  function initialOf(title) {
-    const s = String(title || '').trim();
-    if (!s) return '·';
-    try { for (const g of new Intl.Segmenter().segment(s)) return g.segment.toLocaleUpperCase(); } catch {}
-    return Array.from(s)[0].toLocaleUpperCase();
-  }
   // A Row 2 drag plan without the units the island keeps out of sight (unopened subthreads in the
   // stack): the dragged tab only trades places with tabs on screen, and hidden ones keep their slots.
   function visiblePlan(plan, isShown) {
@@ -867,7 +860,7 @@
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, dragPreview, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, stashPick, initialOf, visiblePlan, shortcutTarget, urgent,
+    dragPlan, dragPreview, applyDrop, followSidebar, toggleAction, collapseLeavesAll, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, stashPick, visiblePlan, shortcutTarget, urgent,
     DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
@@ -1049,6 +1042,16 @@
     return '';
   }
   // Tabs for rooms show a group glyph where threads show their agent's logo.
+  // The harness logo for a subthread in the island's stack and its menu; a neutral agent glyph
+  // when there is none (no harness, catalog not loaded yet, or agent icons switched off).
+  // `kind` is what was drawn: a harness id, or '' for the glyph, so the stack knows when to redraw.
+  function threadIcon(agent) {
+    const logo = prefs.showAgentIcons && agent ? agentIcon(agent) : null;
+    if (logo) return { el: logo, kind: agent };
+    const span = document.createElement('span'); span.className = 'rt-agent rt-agent-generic'; span.setAttribute('aria-hidden', 'true');
+    span.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><rect x="2.4" y="3.6" width="11.2" height="9" rx="3" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.6v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="8.1" r=".95" fill="currentColor"/><circle cx="10" cy="8.1" r=".95" fill="currentColor"/></svg>';
+    return { el: span, kind: '' };
+  }
   function groupIcon() {
     const span = document.createElement('span'); span.className = 'rt-agent rt-group';
     span.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2" stroke="currentColor" stroke-width="1.3"/><circle cx="10.8" cy="6.6" r="1.9" stroke="currentColor" stroke-width="1.3"/><path d="M2.2 12.6c.4-2 1.7-3.1 3.3-3.1s2.9 1.1 3.3 3.1M9.4 12.6c.3-1.4 1.2-2.2 2.4-2.2 1.1 0 1.9.8 2.2 2.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -2055,8 +2058,8 @@
     }
     projMenuSync?.();
   }
-  // The island's stack: up to three bubbles (first letter of the title, ringed in the thread's
-  // state colour), "+N" for the rest. Rebuilt only when what it shows changes. `stashPressClosed`:
+  // The island's stack: up to three bubbles (the thread's harness logo or a neutral glyph, ringed
+  // in the thread's state colour), "+N" for the rest. Rebuilt only when what it shows changes. `stashPressClosed`:
   // the last pointer press landed on the stack and closed its menu, so its click must not reopen it.
   let stashKey = '', stashPressClosed = false, syncingMenu = false;
   function stashed() { return entries.filter(e => !e.head && e.root === subRoot && e.tab.discovered && e.id !== active); }
@@ -2077,15 +2080,18 @@
       else syncStashMenu(hidden);
     }
     const pick = stashPick(hidden.map(e => e.tab));
-    const key = hidden.length ? [lang, hidden.length, ...pick.map(t => [t.id, t.status || '', t.title || ''].join('\u0001'))].join('\u0002') : '';
+    // Each bubble shows the harness logo; a logo still loading counts as the glyph, so the key
+    // changes (and the stack redraws) once it arrives.
+    const icons = pick.map(t => threadIcon(t.agent));
+    const key = hidden.length ? [lang, hidden.length, ...pick.map((t, i) => [t.id, t.status || '', icons[i].kind].join('\u0001'))].join('\u0002') : '';
     if (key === stashKey) return;
     stashKey = key;
     if (!hidden.length) { stashBtn.replaceChildren(); return; }
     const label = fmt(str.stash, { n: hidden.length });
     stashBtn.title = label; stashBtn.setAttribute('aria-label', label);
-    const bubbles = pick.map(t => {
+    const bubbles = pick.map((t, i) => {
       const b = document.createElement('span'); b.className = 'rt-ava'; b.setAttribute('aria-hidden', 'true');
-      b.textContent = initialOf(t.title || str.untitled);
+      b.append(icons[i].el);
       if (t.status) b.dataset.state = t.status;
       return b;
     });
@@ -2697,6 +2703,13 @@
     if (b.title !== title) b.title = title;
     if (label.textContent !== title) label.textContent = title;
     setDot(dot, e.tab.status || '');
+    // Same logo as the stack, redrawn only when the harness (or its availability) changes.
+    const want = prefs.showAgentIcons && e.tab.agent ? e.tab.agent : '';
+    if (b.iconFor !== want || b.iconKind !== want) {
+      const icon = threadIcon(e.tab.agent);
+      b.querySelector('.rt-agent')?.remove(); b.insertBefore(icon.el, label);
+      b.iconFor = want; b.iconKind = icon.kind;
+    }
   }
   // Bring an open stack menu up to date in place: titles, states and members by id, focus kept on
   // the same thread (or its neighbour when that one left the stack).

@@ -581,14 +581,6 @@ test('stashPick shows the most urgent unopened subthreads first, in Row 2 order 
   eq(m.stashPick([]), []);
 });
 
-test('initialOf takes the first whole character of a title', () => {
-  assert.equal(m.initialOf('审查 CSS'), '审');
-  assert.equal(m.initialOf('  check layout'), 'C');
-  assert.equal(m.initialOf('👍🏽 done'), '👍🏽');
-  assert.equal(m.initialOf(''), '·');
-  assert.equal(m.initialOf(null), '·');
-});
-
 test('visiblePlan drags a Row 2 tab only past tabs on screen; stacked ones keep their slots', () => {
   const lineage = new Map([['a', 'R'], ['b', 'R'], ['c', 'R'], ['d', 'R'], ['b1', 'b']]);
   const entries = [{ id: 'R', head: true, root: 'R' }, ...['a', 'b', 'b1', 'c', 'd'].map(id => ({ id, root: 'R', head: false }))];

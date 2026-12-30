@@ -91,7 +91,7 @@ function matchCompound(el, sel) {
   });
 }
 
-function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = null, throwStorage = false, hasCodexHostIcons = false } = {}) {
+function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = null, throwStorage = false, hasCodexHostIcons = false, harnesses = null } = {}) {
   const store = sharedStore || new Map();
   for (const [k, v] of Object.entries(initialStore)) store.set(k, v);
   let failNextSet = 0, activeListeners = 0;
@@ -227,6 +227,15 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
       },
       insertAdjacentHTML(_pos, html) { inner += html; },
       replaceChildren(...nodes) { while (children.length) children[0].remove(); el.append(...nodes); },
+      cloneNode(deep) {
+        const c = makeEl(tag);
+        for (const [k, v] of attrs) c.setAttribute(k, v);
+        c.className = el.className; Object.assign(c.dataset, el.dataset);
+        for (const k of ['src', 'alt', 'width', 'height', 'draggable']) if (k in el) c[k] = el[k];
+        c.textContent = text; c.innerHTML = inner;
+        if (deep) for (const ch of children) c.append(ch.cloneNode(true));
+        return c;
+      },
       remove() {
         if (!parent) return;
         const i = parent.children.indexOf(el);
@@ -383,7 +392,7 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
           watchTree: cb => { webTreeCb = cb; return () => { webTreeCb = null; }; },
         },
         navigate: { openThread: async id => { navCalls.push(id); } },
-        harnesses: { describe: () => ({ name: 'Codex', icon: 'data:image/png;base64,AA==' }) },
+        harnesses: { describe: k => harnesses ? harnesses[k] || null : { name: 'Codex', icon: 'data:image/png;base64,AA==' } },
         storage: { onChange: () => () => {}, set: async () => ({}) },
         backend: { invoke: async () => ({ ok: true }) },
       },
@@ -668,6 +677,7 @@ function addWebWorkspace(env, workspaceId, label, sessions, { expanded = true } 
     r.setAttribute('data-thread-depth', s.parent ? '1' : '0');
     const tSpan = makeEl('span'); tSpan.setAttribute('data-session-title', ''); tSpan.textContent = s.title;
     r.append(tSpan);
+    if (s.agent) { const h = makeEl('span'); h.setAttribute('data-harness-id', s.agent); r.append(h); }
     sWrap.append(r);
   }
   grp.append(sWrap);
@@ -1797,18 +1807,21 @@ test('An idle project menu writes nothing on re-render, so the page observer can
 });
 
 test('Subthread island (Web): unopened subthreads wait in the stack, keyboard reaches it, and its menu opens one', () => {
+  // Claude's logo is known; Grok's catalog entry has not loaded yet.
+  const harnesses = { claude: { name: 'Claude Code', icon: 'data:image/png;base64,Q0w=' } };
   const env = createStrictEnv({
     host: 'web',
     initialStore: {
       'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Opened child', parent: 'p1' }]),
       'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
     },
+    harnesses,
   });
   addWebWorkspace(env, 'ws-a', 'Alpha', [
     { id: 'p1', title: 'Parent' },
     { id: 's1', title: 'Opened child', parent: 'p1' },
-    { id: 's2', title: 'Review styles', parent: 'p1' },
-    { id: 's3', title: 'check layout', parent: 'p1' },
+    { id: 's2', title: 'Review styles', parent: 'p1', agent: 'claude' },
+    { id: 's3', title: 'check layout', parent: 'p1', agent: 'grok' },
   ]);
   env.setWebSession({ id: 's1', title: 'Opened child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
   const dispose = env.start();
@@ -1826,7 +1839,13 @@ test('Subthread island (Web): unopened subthreads wait in the stack, keyboard re
     assert.ok(byId('s3').classList.contains('rt-stashed'));
     assert.ok(!byId('s1').classList.contains('rt-stashed'));
     assert.equal(stash.hidden, false);
-    eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['R', 'C']);
+    // Each bubble shows the harness logo, or the neutral glyph while there is none; never a letter.
+    const faces = () => stash.querySelectorAll('.rt-ava').map(a => a.querySelector('img.rt-agent')?.src || (a.querySelector('.rt-agent-generic') ? 'generic' : a.textContent));
+    eq(faces(), ['data:image/png;base64,Q0w=', 'generic']);
+    // Grok's logo arrives: the next render swaps it in.
+    harnesses.grok = { name: 'Grok', icon: 'data:image/png;base64,R1I=' };
+    env.triggerMutation();
+    eq(faces(), ['data:image/png;base64,Q0w=', 'data:image/png;base64,R1I=']);
     assert.match(stash.getAttribute('aria-label'), /2/);
     assert.equal(subBar.querySelector('.rt-sub-sep').hidden, false);
     // Keyboard: ArrowDown from the parent lands on the opened subthread, ArrowLeft reaches the stack,
@@ -1851,12 +1870,18 @@ test('Subthread island (Web): unopened subthreads wait in the stack, keyboard re
     assert.equal(stash.getAttribute('aria-expanded'), 'true');
     const picks = menu.querySelectorAll('.rt-menu-thread');
     eq(picks.map(b => b.textContent), ['Review styles', 'check layout']);
+    // The menu items carry the same logos.
+    eq(picks.map(b => b.querySelector('img.rt-agent')?.src), ['data:image/png;base64,Q0w=', 'data:image/png;base64,R1I=']);
     picks[0].click();
     assert.equal(menu.hidden, true);
     assert.equal(stash.getAttribute('aria-expanded'), 'false');
     assert.ok(env.navCalls.includes('s2'));
     assert.ok(!byId('s2').classList.contains('rt-stashed'));
-    eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['C']);
+    eq(faces(), ['data:image/png;base64,R1I=']);
+    // Agent icons switched off: the neutral glyph instead.
+    env.store.set('ruoyu-horizontal-tabs:v1:prefs', JSON.stringify({ showAgentIcons: false }));
+    env.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:prefs', newValue: env.store.get('ruoyu-horizontal-tabs:v1:prefs') });
+    eq(faces(), ['generic']);
   } finally { dispose(); }
 });
 

@@ -19,7 +19,7 @@
 #ruoyu-chat-tabs .rt-ava[data-state=done]{--rt-ava-ring:var(--dsw-alias-state-success-primary,#22a06b)}
 #ruoyu-chat-tabs .rt-ava[data-state=waiting]{--rt-ava-ring:var(--dsw-alias-state-warn-primary,#f59e0b)}
 #ruoyu-chat-tabs .rt-ava[data-state=error]{--rt-ava-ring:var(--dsw-alias-state-error-primary,#e5484d)}
-#ruoyu-chat-tabs .rt-agent{border-radius:3px}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-agent{border-radius:3px}
 #ruoyu-chat-tabs-menu{--rt-menu-bg:var(--dsw-menu-surface-fill,color-mix(in srgb,var(--rt-bg,Canvas) 88%,transparent));--rt-menu-blur:var(--dsw-menu-backdrop-filter,blur(20px) saturate(180%));border:0;box-shadow:var(--dsw-elevation-prominent,0 2px 6px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.18));font-family:var(--dsw-font-family,inherit)}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch){border-radius:var(--dsw-radius-xs,6px)}
 #ruoyu-chat-tabs-prefs{--rt-prefs-bg:var(--dsw-menu-surface-fill,var(--rt-bg));--rt-prefs-blur:var(--dsw-menu-backdrop-filter,blur(20px) saturate(180%));box-shadow:var(--dsw-elevation-prominent,0 8px 28px rgb(0 0 0/.16));font-family:var(--dsw-font-family,inherit)}

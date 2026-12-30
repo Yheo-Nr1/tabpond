@@ -37,15 +37,18 @@
 #ruoyu-chat-tabs .rt-sub .rt-item.rt-child{flex:0 0 auto;min-width:64px;max-width:200px;height:26px;padding-inline:9px 3px;border-radius:13px}
 #ruoyu-chat-tabs .rt-sub .rt-item.rt-active{background:var(--rt-active-in-group);box-shadow:0 .5px 1.5px var(--rt-active-drop),0 0 0 .5px var(--rt-active-edge)}
 #ruoyu-chat-tabs .rt-sub .rt-item.rt-stashed{display:none}
-/* The stack: subthreads not opened yet, as overlapping bubbles with the title's first letter, ringed in
-   their state colour. They fan out on hover; pressing the stack lists them all. */
+/* The stack: subthreads not opened yet, as overlapping bubbles with their harness logo (a neutral
+   agent glyph when there is none), ringed in their state colour. They fan out on hover; pressing the stack lists them all. */
 #ruoyu-chat-tabs .rt-stash{flex:none;display:inline-flex;align-items:center;height:26px;padding:0 6px 0 3px;border-radius:13px;transition:background-color var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-press) ease-out}
 #ruoyu-chat-tabs :is(.rt-stash,.rt-sub-sep)[hidden]{display:none}
 #ruoyu-chat-tabs .rt-stash:hover,#ruoyu-chat-tabs .rt-stash[aria-expanded=true]{background:var(--rt-hover)}
 #ruoyu-chat-tabs .rt-stash:active{transform:scale(.96)}
 #ruoyu-chat-tabs .rt-stash:focus-visible{border-radius:13px}
-#ruoyu-chat-tabs .rt-ava{position:relative;flex:none;display:grid;place-items:center;width:22px;height:22px;margin-inline-start:-5px;border-radius:50%;background:var(--rt-ava-bg);color:var(--rt-fg);font-size:10.5px;line-height:1;font-weight:600;box-shadow:0 0 0 2px var(--rt-ava-sep),inset 0 0 0 1.5px var(--rt-ava-ring,transparent);transition:margin-inline-start var(--rt-t-med) var(--rt-ease)}
+#ruoyu-chat-tabs .rt-ava{position:relative;flex:none;display:grid;place-items:center;width:22px;height:22px;margin-inline-start:-5px;border-radius:50%;background:var(--rt-ava-bg);color:var(--rt-fg);box-shadow:0 0 0 2px var(--rt-ava-sep),inset 0 0 0 1.5px var(--rt-ava-ring,transparent);transition:margin-inline-start var(--rt-t-med) var(--rt-ease)}
 #ruoyu-chat-tabs .rt-ava:first-child{margin-inline-start:0}
+#ruoyu-chat-tabs .rt-ava .rt-agent{width:13px!important;height:13px!important;opacity:1}
+:is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-agent-generic{color:var(--rt-muted)}
+#ruoyu-chat-tabs-menu .rt-menu-thread .rt-agent{flex:none;display:inline-flex;width:14px;height:14px}
 #ruoyu-chat-tabs .rt-stash:is(:hover,:focus-visible,[aria-expanded=true]) .rt-ava:not(:first-child){margin-inline-start:3px}
 #ruoyu-chat-tabs .rt-ava[data-state=done]{--rt-ava-ring:var(--color-text-info-ghost-hover,#0169cc)}
 #ruoyu-chat-tabs .rt-ava[data-state=waiting]{--rt-ava-ring:var(--color-text-warning,#e8a317)}
