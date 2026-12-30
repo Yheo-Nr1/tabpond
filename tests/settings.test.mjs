@@ -1410,3 +1410,87 @@ test('Subthread island (Web): unopened subthreads wait in the stack, keyboard re
     eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['C']);
   } finally { dispose(); }
 });
+
+test('Subthread island (Web): an open stack menu follows the list by id, keeps focus, and the stack hands focus on when it empties', () => {
+  const kids = ['s2', 's3', 's4', 's5', 's6'];
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Opened child', parent: 'p1' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  const grp = addWebWorkspace(env, 'ws-a', 'Alpha', [
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Opened child', parent: 'p1' },
+    ...kids.map(id => ({ id, title: 'Task ' + id, parent: 'p1' })),
+  ]);
+  const row = id => grp.querySelectorAll('[data-row-key]').find(r => r.getAttribute('data-row-key') === 'session:' + id);
+  const rename = (id, title) => { row(id).querySelector('[data-session-title]').textContent = title; env.triggerMutation(); };
+  // A thread leaves the stack when it is opened (here: shown by the app).
+  const drop = id => {
+    env.setWebSession({ id, title: 'Task ' + id, workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+    env.triggerWebChange(); env.triggerMutation();
+  };
+  env.setWebSession({ id: 's1', title: 'Opened child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const stash = bar.querySelector('.rt-stash');
+    const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+    const picks = () => menu.querySelectorAll('.rt-menu-thread');
+    const ids = () => picks().map(b => b.dataset.id);
+    stash.click();
+    assert.equal(menu.hidden, false);
+    assert.equal(menu.dataset.kind, 'stash');
+    eq(ids(), kids);
+    picks()[0].dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    const s3Btn = picks()[1];
+    assert.ok(env.doc.activeElement === s3Btn);
+    // A title past the stack's three bubbles, then one inside them: the menu stays open and updates.
+    rename('s6', 'Renamed six');
+    assert.equal(menu.hidden, false);
+    assert.equal(picks().find(b => b.dataset.id === 's6').textContent, 'Renamed six');
+    rename('s2', 'Renamed two');
+    assert.equal(menu.hidden, false);
+    assert.equal(picks()[0].textContent, 'Renamed two');
+    assert.ok(env.doc.activeElement === s3Btn);
+    // The focused thread leaves the stack: the menu drops it and focus moves to its neighbour.
+    drop('s3');
+    assert.equal(menu.hidden, false);
+    eq(ids(), ['s2', 's4', 's5', 's6']);
+    assert.ok(env.doc.activeElement === picks()[1]);
+    assert.match(menu.querySelector('.rt-menu-head').textContent, /4/);
+    // A button drawn before its thread left opens nothing.
+    const stale = picks().find(b => b.dataset.id === 's5');
+    drop('s5');
+    stale.click();
+    assert.ok(!env.navCalls.includes('s5'));
+    assert.equal(menu.hidden, true);
+    // A press on the stack that closes its menu does not reopen it with its click.
+    stash.click();
+    assert.equal(menu.hidden, false);
+    stash.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 7, bubbles: true });
+    assert.equal(menu.hidden, true);
+    stash.click();
+    assert.equal(menu.hidden, true);
+    // Esc then an immediate press opens it again: nothing is swallowed by time.
+    stash.click();
+    assert.equal(menu.hidden, false);
+    picks()[0].dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    assert.equal(menu.hidden, true);
+    stash.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 8, bubbles: true });
+    stash.click();
+    assert.equal(menu.hidden, false);
+    picks()[0].dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    // The stack empties while it has focus: focus goes to the subthread on screen.
+    drop('s2'); drop('s4');
+    assert.equal(stash.hidden, false);
+    stash.focus();
+    drop('s6');
+    assert.equal(stash.hidden, true);
+    const s6Open = bar.querySelectorAll('.rt-open').find(b => b.dataset.id === 's6');
+    assert.ok(env.doc.activeElement === s6Open);
+    assert.equal(s6Open.tabIndex, 0);
+  } finally { dispose(); }
+});

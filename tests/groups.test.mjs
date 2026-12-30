@@ -615,6 +615,11 @@ test('visiblePlan moves whole subtrees: a hidden unit between subtrees of differ
 test('styles cover the subthread island, its stack, one-shot animation and the summary island offsets', () => {
   const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
   const webCss = readFileSync(new URL('src/tabs-web.css', root), 'utf8');
+  assert.ok(css.includes('#ruoyu-chat-tabs-menu[data-kind=stash]{max-height:calc(100dvh - 8px);overflow-y:auto'), 'long stack menu scrolls');
+  for (const q of ['prefers-reduced-transparency:reduce', 'prefers-contrast:more']) {
+    const rule = webCss.slice(webCss.indexOf('@media(' + q + ')')).split('\n')[0];
+    assert.ok(rule.includes('--rt-island-blur:none'), q + ' turns the web island blur off');
+  }
   for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub.rt-sub-enter', '.rt-child', '.rt-discovered', '.rt-stashed', '.rt-stash', '.rt-ava', '.rt-nested', '.rt-group-open', '.rt-ancestor-active', '#ruoyu-chat-tabs[data-rows="2"]{padding-bottom:var(--rt-sub-band)']) {
     assert.ok(css.includes(sel), sel);
   }

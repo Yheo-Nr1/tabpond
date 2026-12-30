@@ -2005,8 +2005,9 @@
     alignSub();    projMenuSync?.();
   }
   // The island's stack: up to three bubbles (first letter of the title, ringed in the thread's
-  // state colour), "+N" for the rest. Rebuilt only when what it shows changes.
-  let stashKey = '', stashClosedAt = -Infinity;
+  // state colour), "+N" for the rest. Rebuilt only when what it shows changes. `stashPressClosed`:
+  // the last pointer press landed on the stack and closed its menu, so its click must not reopen it.
+  let stashKey = '', stashPressClosed = false, syncingMenu = false;
   function stashed() { return entries.filter(e => !e.head && e.root === subRoot && e.tab.discovered && e.id !== active); }
   function updateStash(subs, shownCount, keepFocus) {
     const hidden = subs.filter(e => e.tab.discovered && e.id !== active);
@@ -2014,11 +2015,20 @@
     if (subSep.hidden !== (!hidden.length || !shownCount)) subSep.hidden = !hidden.length || !shownCount;
     const want = hidden.length && (keepFocus || !shownCount) ? 0 : -1;
     if (stashBtn.tabIndex !== want) stashBtn.tabIndex = want;
+    // The stack is going away under focus: hand focus to the subthread on screen (or the first one).
+    if (!hidden.length && document.activeElement === stashBtn) {
+      const next = subEntry() || bar.querySelector('.rt-active .rt-open') || list.querySelector('.rt-open');
+      if (next) { next.tabIndex = 0; next.focus({ preventScroll: true }); }
+    }
+    // An open menu follows the list by id; it closes only when the stack goes or another group shows.
+    if (!menu.hidden && menuFrom?.stash) {
+      if (!hidden.length || menuFrom.root !== subRoot) hideMenu(menu.contains(document.activeElement));
+      else syncStashMenu(hidden);
+    }
     const pick = stashPick(hidden.map(e => e.tab));
     const key = hidden.length ? [lang, hidden.length, ...pick.map(t => [t.id, t.status || '', t.title || ''].join('\u0001'))].join('\u0002') : '';
     if (key === stashKey) return;
     stashKey = key;
-    if (!menu.hidden && menuFrom?.stash) hideMenu(menu.contains(document.activeElement));
     if (!hidden.length) { stashBtn.replaceChildren(); return; }
     const label = fmt(str.stash, { n: hidden.length });
     stashBtn.title = label; stashBtn.setAttribute('aria-label', label);
@@ -2349,7 +2359,13 @@
   window.addEventListener('popstate',schedule,opts);
   bar.addEventListener('click', e => {
     // A press that just closed the stash's own menu must not open it again.
-    if (e.target.closest('.rt-stash')) { e.stopPropagation(); if (performance.now() - stashClosedAt > 300) stashMenu(); return; }
+    // Enter or Space (detail 0) always opens it.
+    if (e.target.closest('.rt-stash')) {
+      e.stopPropagation();
+      const swallow = e.detail !== 0 && stashPressClosed; stashPressClosed = false;
+      if (!swallow) stashMenu();
+      return;
+    }
     const pHead = e.target.closest('.rt-proj-head');
     if (pHead) { e.stopPropagation(); toggleProject(pHead.dataset.project); return; }
     const item = e.target.closest('.rt-item'); if (!item) return;
@@ -2507,26 +2523,59 @@
     projMenuSync = null;
     const items = stashed(); if (!items.length) return;
     const from = menu.hidden ? document.activeElement : menuFrom?.el;
-    menuFrom = { stash: true, el: from && from !== document.body ? from : stashBtn };
+    menuFrom = { stash: true, root: subRoot, el: from && from !== document.body ? from : stashBtn };
     const head = document.createElement('div'); head.className = 'rt-menu-head'; head.setAttribute('role', 'presentation');
     head.textContent = fmt(str.stash, { n: items.length });
-    menu.replaceChildren(head, ...items.map(e => {
-      const title = e.tab.title || str.untitled;
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'rt-menu-thread'; b.setAttribute('role', 'menuitem'); b.tabIndex = -1; b.title = title;
-      const dot = document.createElement('span'); dot.className = 'rt-dot'; dot.hidden = true; setDot(dot, e.tab.status || '');
-      const label = document.createElement('span'); label.className = 'rt-menu-label'; label.textContent = title;
-      b.append(dot, label);
-      b.addEventListener('click', () => {
-        const back = menu.contains(document.activeElement);
-        hideMenu(); go(e.id);
-        if (back) nodes.get(e.id)?.open?.focus({ preventScroll: true });
-      });
-      return b;
-    }));
+    menu.replaceChildren(head, ...items.map(stashItem));
+    menu.dataset.kind = 'stash';
     const r = stashBtn.getBoundingClientRect();
     placeMenu(r.left, r.bottom + 6);
     stashBtn.setAttribute('aria-expanded', 'true');
     menu.querySelector('.rt-menu-thread')?.focus();
+  }
+  function stashItem(e) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'rt-menu-thread'; b.setAttribute('role', 'menuitem'); b.tabIndex = -1;
+    b.dataset.id = e.id;
+    const dot = document.createElement('span'); dot.className = 'rt-dot'; dot.hidden = true;
+    const label = document.createElement('span'); label.className = 'rt-menu-label';
+    b.append(dot, label);
+    fillStashItem(b, e);
+    b.addEventListener('click', () => {
+      // The list may have changed since the menu was drawn: only open what still waits in the stack.
+      const id = b.dataset.id, ok = stashed().some(x => x.id === id), back = menu.contains(document.activeElement);
+      if (!ok) { hideMenu(true); return; }
+      hideMenu(); go(id);
+      if (back) nodes.get(id)?.open?.focus({ preventScroll: true });
+    });
+    return b;
+  }
+  function fillStashItem(b, e) {
+    const title = e.tab.title || str.untitled, label = b.querySelector('.rt-menu-label'), dot = b.querySelector('.rt-dot');
+    if (b.title !== title) b.title = title;
+    if (label.textContent !== title) label.textContent = title;
+    setDot(dot, e.tab.status || '');
+  }
+  // Bring an open stack menu up to date in place: titles, states and members by id, focus kept on
+  // the same thread (or its neighbour when that one left the stack).
+  function syncStashMenu(items) {
+    const head = menu.querySelector('.rt-menu-head');
+    const text = fmt(str.stash, { n: items.length });
+    if (head && head.textContent !== text) head.textContent = text;
+    const old = [...menu.querySelectorAll('.rt-menu-thread')], byId = new Map(old.map(b => [b.dataset.id, b]));
+    const focused = document.activeElement, at = old.indexOf(focused);
+    const next = items.map(e => { const b = byId.get(e.id); if (b) { fillStashItem(b, e); return b; } return stashItem(e); });
+    if (next.length === old.length && next.every((b, i) => b === old[i])) return;
+    // Moving or removing the focused item must not read as focus leaving the menu.
+    syncingMenu = true;
+    try {
+      for (const b of old) if (!next.includes(b)) b.remove();
+      let ref = head ? head.nextSibling : menu.firstChild;
+      for (const b of next) { if (b !== ref) menu.insertBefore(b, ref); else ref = ref.nextSibling; }
+      if (at >= 0) {
+        const to = focused.isConnected ? focused : next[Math.min(at, next.length - 1)];
+        if (to && document.activeElement !== to) to.focus({ preventScroll: true });
+      }
+    } finally { syncingMenu = false; }
   }
   function tabMenu(id, x, y) {
     hidePrefs(false);
@@ -2646,21 +2695,25 @@
   function hideMenu(refocus = false) {
     if (menu.hidden) return;
     const back = refocus && menu.contains(document.activeElement);
-    if (menuFrom?.stash) { stashClosedAt = performance.now(); stashBtn.setAttribute('aria-expanded', 'false'); }
+    if (menuFrom?.stash) stashBtn.setAttribute('aria-expanded', 'false');
+    delete menu.dataset.kind;
     if (sub) closeSub();
     menu.classList.remove('rt-menu-open');
     menu.hidden = true; menu.removeAttribute('role'); menu.replaceChildren(); nativeAt = 0; projMenuSync = null;
     if (back) restoreFocus(); else menuFrom = null;
   }
   // A press in the thread menu is left to it: it runs the item and closes, and the tab menu follows.
-  document.addEventListener('pointerdown', e => { if (!menu.contains(e.target) && !sub?.contains(e.target)) hideMenu(); }, { capture: true, signal: abort.signal });
+  document.addEventListener('pointerdown', e => {
+    stashPressClosed = !menu.hidden && !!menuFrom?.stash && stashBtn.contains(e.target);
+    if (!menu.contains(e.target) && !sub?.contains(e.target)) hideMenu();
+  }, { capture: true, signal: abort.signal });
   // The app's native menu may take focus from the window: that blur must not close the tab menu.
   window.addEventListener('blur', () => { if (!nativeAt) hideMenu(); }, opts);
   window.addEventListener('resize', () => hideMenu(), opts);
   // Pressing an item must not move focus first: that would close the menu before the click lands.
   menu.addEventListener('mousedown', e => e.preventDefault(), opts);
   // Focus that leaves the menu some other way closes it, so it is never left open and unreachable.
-  menu.addEventListener('focusout', e => { if (!menu.hidden && !nativeAt && !menu.contains(e.relatedTarget)) hideMenu(); }, opts);
+  menu.addEventListener('focusout', e => { if (!menu.hidden && !nativeAt && !syncingMenu && !menu.contains(e.relatedTarget)) hideMenu(); }, opts);
   menu.addEventListener('keydown', e => {
     if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); hideMenu(true); return; }
     const swatches = [...menu.querySelectorAll('.rt-swatch:not(:disabled)')];
@@ -2688,9 +2741,12 @@
       else items[(i + items.length - 1) % items.length]?.focus();
     } else if (e.key === 'Home') { e.preventDefault(); (swatches[0] || items[0])?.focus(); }
     else if (e.key === 'End') { e.preventDefault(); items.at(-1)?.focus(); }
+    // A long stack menu scrolls: keep the item that took focus in view.
+    const now = document.activeElement;
+    if (now !== activeEl && menu.contains(now)) now.scrollIntoView?.({ block: 'nearest' });
   }, opts);
   bar.addEventListener('contextmenu', e => {
-    if (e.target.closest('.rt-stash')) { e.preventDefault(); e.stopPropagation(); if (menu.hidden) stashMenu(); return; }
+    if (e.target.closest('.rt-stash')) { e.preventDefault(); e.stopPropagation(); if (menu.hidden && !stashPressClosed) stashMenu(); return; }
     const pHead = e.target.closest('.rt-proj-head');
     if (pHead) {
       e.preventDefault(); e.stopPropagation();

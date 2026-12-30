@@ -168,6 +168,7 @@
 #ruoyu-chat-tabs-prefs .rt-select-wrap .rt-chev{position:absolute;inset-inline-end:7px;pointer-events:none;color:var(--rt-muted)}
 /* Context menu (tabs & project headers): Apple translucent floating layer anchored to pointer. */
 #ruoyu-chat-tabs-menu{position:fixed;z-index:1000;min-width:180px;padding:5px;box-sizing:border-box;border-radius:12px;border:1px solid var(--rt-line);background:var(--rt-menu-bg);-webkit-backdrop-filter:var(--rt-menu-blur);backdrop-filter:var(--rt-menu-blur);color:var(--rt-fg);box-shadow:0 2px 6px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.18),inset 0 .5px 0 rgb(255 255 255/.14);font:430 13px/18px var(--font-sans,-apple-system,BlinkMacSystemFont,sans-serif);user-select:none;-webkit-user-select:none;-webkit-app-region:no-drag;opacity:0;transform:scale(.96);transition:opacity var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-fast) var(--rt-ease)}
+#ruoyu-chat-tabs-menu[data-kind=stash]{max-height:calc(100dvh - 8px);overflow-y:auto;overscroll-behavior:contain}
 #ruoyu-chat-tabs-menu.rt-menu-open{opacity:1;transform:none}
 #ruoyu-chat-tabs-menu[hidden]{display:none}
 #ruoyu-chat-tabs-menu button:not(.rt-swatch){display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:5px 10px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:default;transition:background-color 110ms var(--rt-ease),color 110ms var(--rt-ease),transform var(--rt-t-press) ease-out}
