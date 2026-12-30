@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- README banner. Render at 1280x420, deviceScaleFactor 2, transparent background: ?theme=light|dark.
+     The card is a real screenshot (shots/island-en-*.png) of the tab bar running in mock.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Codex Tabs banner</title>
+<style>
+  @font-face { font-family: "CG"; src: url("/fonts/Century%20Gothic.ttf"); }
+  @font-face { font-family: "CG"; font-weight: 700; src: url("/fonts/Century%20Gothic%20Bold.ttf"); }
+  :root { --ink: #1d1d1f; --muted: #6e6e73; --accent: #1f6feb; --card: #fff; --hair: rgba(0,0,0,.08);
+    --shadow: 0 30px 60px -20px rgba(20,40,90,.24), 0 12px 24px -12px rgba(0,0,0,.12); }
+  :root[data-theme="dark"] { --ink: #f5f5f7; --muted: #a1a1a6; --accent: #58a6ff; --card: #181818; --hair: rgba(255,255,255,.10);
+    --shadow: 0 30px 60px -20px rgba(0,0,0,.7), 0 12px 24px -12px rgba(0,0,0,.5); }
+  html, body { margin: 0; background: transparent; }
+  body { width: 1280px; height: 420px; position: relative; overflow: hidden;
+    font-family: "CG", "PingFang SC", -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .copy { position: absolute; left: 56px; top: 56px; width: 600px; }
+  .eyebrow { display: flex; align-items: center; gap: 10px; font-size: 17px; color: var(--muted); }
+  .eyebrow i { width: 9px; height: 9px; border-radius: 2.5px; background: var(--accent); }
+  h1 { margin: 14px 0 0; font-size: 70px; line-height: 1; font-weight: 700; letter-spacing: -0.035em; white-space: nowrap; }
+  .en { margin: 22px 0 0; font-size: 22px; line-height: 1.32; color: var(--muted); }
+  .zh { margin: 8px 0 0; white-space: nowrap; font-family: "PingFang SC", sans-serif; font-size: 19px; line-height: 1.45; color: var(--muted); }
+  .badge { position: absolute; left: 56px; bottom: 40px; height: 46px; }
+  .fade { position: absolute; left: 700px; top: 0; width: 580px; height: 420px; padding: 44px 0 0 40px; box-sizing: border-box;
+    -webkit-mask-image: linear-gradient(to right, #000 80%, transparent 100%), linear-gradient(to bottom, #000 78%, transparent 100%); -webkit-mask-composite: source-in; }
+  .card { position: relative; width: 760px; height: 300px; border-radius: 16px; overflow: hidden; background: var(--card);
+    box-shadow: var(--shadow); outline: 1px solid var(--hair); }
+  .card img { position: absolute; width: 1320px; left: -246px; top: -80px; }
+  .duck { position: absolute; left: 610px; top: 236px; width: 150px; filter: drop-shadow(0 10px 18px rgba(20,40,90,.18)); }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="eyebrow"><i></i><span data-t="eyebrow"></span></div>
+    <h1>ChatGPT Codex Tabs</h1>
+    <p class="en" data-t="en"></p>
+    <p class="zh" data-t="zh"></p>
+  </div>
+  <img class="badge" data-badge alt="">
+  <div class="fade"><div class="card"><img data-shot alt=""></div></div>
+  <img class="duck" data-duck alt="">
+<script>
+  const T = {
+    eyebrow: "Codex desktop app · CodexHost · v1.13",
+    en: "Browser-style tabs for Codex. Subthreads wait under their parent tab until you open them.",
+    zh: "给 Codex 加一排浏览器式标签。子对话收在父标签下，用时再展开。",
+  };
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
+  const dark = new URLSearchParams(location.search).get("theme") === "dark";
+  if (dark) document.documentElement.dataset.theme = "dark";
+  document.querySelector("[data-shot]").src = `shots/island-en-${dark ? "dark" : "light"}.png`;
+  document.querySelector("[data-duck]").src = `/assets/brand/logo${dark ? "-dark" : ""}.svg`;
+  document.querySelector("[data-badge]").src = `/assets/brand/works-with-codexhost${dark ? "-dark" : ""}.svg`;
+</script>
+</body>
+</html>

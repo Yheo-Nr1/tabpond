@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- A stand-in for CodexHost's Web UI that runs the real src/renderer.js, src/tabs.css and
+     src/tabs-web.css in `web` mode against a stub extension API. Serve with server.mjs.
+     Query: lang=en|zh, theme=light|dark, scene=hero|projects|menu|settings|collapsed, w, h.
+     The host shell, its sidebar data and its thread menu are mock-ups; the tab bar is the product. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Codex Tabs mock host</title>
+<link rel="stylesheet" href="/src/tabs.css">
+<link rel="stylesheet" href="/src/tabs-web.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><span>CodexHost</span><div></div></div>
+  <div class="app" data-cx-region="app">
+    <aside data-cx-region="sidebar" class="side"></aside>
+    <main data-cx-region="conversation" class="conv">
+      <header class="topbar" data-cx-region="topbar">
+        <div class="crumb"><span class="ws"></span><span class="sep">/</span><span class="ttl"></span></div>
+        <div class="tools">
+          <button class="icon" aria-label="New chat" data-phone-new-session aria-keyshortcuts="Meta+Alt+N"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></button>
+          <button class="icon" aria-label="Panel"><svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M10 3v10"/></svg></button>
+        </div>
+        <div data-conversation-header-corner></div>
+      </header>
+      <div class="scroll"><div class="thread"></div></div>
+      <div class="composer"><div class="box"><div class="ph"></div><div class="row"><span class="mode"></span><span class="model"></span><i class="send"></i></div></div></div>
+    </main>
+  </div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>
