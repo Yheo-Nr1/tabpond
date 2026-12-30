@@ -138,6 +138,7 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
       dataset: {},
       style: { setProperty(k, v) { this[k] = v; } },
       children,
+      get childElementCount() { return children.length; },
       scrollLeft: 0,
       scrollWidth: 900,
       clientWidth: 900,
@@ -405,7 +406,8 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     observe() { this.live = true; }
     disconnect() { this.live = false; }
   }
-  const timers = [];
+  const timers = [], frames = new Map();
+  let nextFrame = 0;
   let nowMs = 1000, computedOverride = {};
   const sandbox = {
     window: win, document: doc, navigator: { language: 'en', userAgent: 'Mozilla/5.0 (Macintosh)' },
@@ -414,7 +416,8 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     get localStorage() { return win.localStorage; },
     sessionStorage: { getItem: () => null, setItem: () => {} },
     getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)', direction: 'ltr', ...computedOverride }),
-    requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    requestAnimationFrame(fn) { frames.set(++nextFrame, fn); return nextFrame; },
+    cancelAnimationFrame(id) { frames.delete(id); },
     setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
     performance: { now: () => nowMs },
     innerWidth: 1200, innerHeight: 800,
@@ -429,6 +432,11 @@ function createStrictEnv({ host = 'injector', initialStore = {}, sharedStore = n
     setStorageDown(on) { storageDown = !!on; },
     setComputed(o) { computedOverride = o; },
     advanceTime(ms) { nowMs += ms; },
+    frame() {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      for (const fn of callbacks) fn(nowMs);
+    },
     triggerMutation(target) {
       const t = target || doc.querySelector('[data-cx-region="sidebar"]') || body;
       for (const o of observers) if (o.live) o.cb([{ type: 'childList', target: t }]);
@@ -530,8 +538,10 @@ test('projectFromWebSession preserves full long IDs, treats workspaceId: null an
   // No sidebar label and no cwd -> returns { key, name: '' } so ID change evicts stale membership and renders flat until labeled.
   eq(m.projectFromWebSession({ id: 't4', workspaceId: 'ws-3', cwd: null, isBlank: false }, names),
     { key: 'ws-3', name: '' });
-  // Blank draft session -> undefined.
-  assert.equal(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names), undefined);
+  // Drafts have the same workspace metadata as saved sessions.
+  eq(m.projectFromWebSession({ id: 'draft-1', workspaceId: 'ws-1', cwd: '/a/b', isBlank: true }, names),
+    { key: 'ws-1', name: 'My Workspace' });
+  assert.equal(m.projectFromWebSession({ id: 'draft-1', cwd: '/a/b', isBlank: true }, names), undefined);
 });
 
 test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual order for ⌘1-⌘9 and close-next, and summarize collapsed projects', () => {
@@ -552,7 +562,6 @@ test('visibleOrder and groupHeadsByProject keep tabs untouched, follow visual or
     ['a', { key: 'p1', name: 'alpha' }],
     ['d', { key: 'p1', name: 'alpha' }],
     ['group:r1', { key: 'p1', name: 'alpha' }],
-    ['draft-1', { key: 'p1', name: 'alpha' }],
   ]);
   const res = m.groupHeadsByProject(heads, tabs, id => projMap.get(id) || null, () => false, 'b', lineage);
   eq(tabs, snapshot);
@@ -947,6 +956,48 @@ test('Blocking 3 & 4 (Web): recent rows are unknown (alongside project, parent-w
   }
 });
 
+test('Web drafts follow the active workspace without saving or passing it on to another thread', () => {
+  const key = 'ruoyu-horizontal-tabs:v1';
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    [key]: JSON.stringify(T('a', 'b')),
+    [key + ':prefs']: JSON.stringify({ groupByProject: true }),
+    [key + ':projects']: JSON.stringify({ beta: true }),
+  } });
+  addWebWorkspace(env, 'alpha', 'Alpha', T('a'));
+  addWebWorkspace(env, 'beta', 'Beta', T('b'));
+  const draft = { id: 'draft-1', isBlank: true, cwd: '/beta' };
+  env.setWebSession(draft);
+  const dispose = env.start();
+  try {
+    const list = env.doc.querySelector('.rt-list');
+    const update = session => {
+      env.setWebSession(session);
+      env.triggerWebChange();
+      env.triggerMutation();
+    };
+    const active = () => list.querySelector('.rt-active');
+    assert.equal(active().parentElement, list);
+    update({ ...draft, workspaceId: 'beta' });
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.equal(active().dataset.id, draft.id);
+    assert.equal(active().querySelector('.rt-open').getAttribute('aria-label'), 'New chat');
+    assert.deepEqual(ids(JSON.parse(env.store.get(key))), ['a', 'b']);
+    update({ ...draft, workspaceId: null });
+    assert.equal(active().parentElement, list);
+    update({ ...draft, id: 'draft-2', workspaceId: 'alpha' });
+    assert.equal(active().parentElement.dataset.project, 'alpha');
+    update({ id: 'saved', workspaceId: 'beta', isBlank: false, title: 'Sent' });
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.deepEqual(ids(JSON.parse(env.store.get(key))), ['a', 'b', 'saved']);
+    update({ ...draft, workspaceId: 'alpha' });
+    update({ id: 'a', workspaceId: 'alpha', isBlank: false });
+    assert.equal(list.querySelectorAll('.rt-item').length, 3);
+    update({ ...draft, workspaceId: 'alpha' });
+    update({ ...draft, workspaceId: 'alpha', isBlank: false, title: 'Sent in place' });
+    assert.equal(JSON.parse(env.store.get(key)).at(-1).title, 'Sent in place');
+  } finally { dispose(); }
+});
+
 test('Blocking 3 (Web): >300-char remote workspace IDs never collide, and remote fallback [hostId, null] stays ungrouped in DOM and API', () => {
   const sharedPrefix = 'project/' + 'a'.repeat(350) + '/';
   const longA = remoteWsId('remote-peer:devbox', sharedPrefix + 'alpha');
@@ -1262,6 +1313,195 @@ test('Tone follows the app theme after it changes, never the bar\'s own resolved
   } finally { dispose(); }
 });
 
+function projectChatFixture(language = 'en') {
+  const key = 'ruoyu-horizontal-tabs:v1';
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    [key]: JSON.stringify(T('a', 'b')),
+    [key + ':prefs']: JSON.stringify({ groupByProject: true, language }),
+  } });
+  const calls = [];
+  const makeButton = id => {
+    const b = env.makeEl('button');
+    b.setAttribute('aria-keyshortcuts', 'Alt+Meta+N');
+    b.addEventListener('click', () => calls.push(id));
+    return b;
+  };
+  const header = makeButton('global');
+  header.setAttribute('data-phone-new-session', '');
+  env.doc.querySelector('[data-cx-region="topbar"]').append(header);
+  const add = (id, sessions) => {
+    const group = addWebWorkspace(env, id, 'Same name', sessions);
+    const row = group.querySelector('[data-workspace-drag-row]');
+    const more = env.makeEl('button');
+    more.setAttribute('aria-haspopup', 'menu');
+    more.addEventListener('click', () => calls.push('more'));
+    const button = makeButton(id);
+    row.append(more, button);
+    return { group, row, button };
+  };
+  add('alpha', T('a'));
+  const target = add('beta', T('b'));
+  env.setWebSession({ id: 'a', workspaceId: 'alpha', isBlank: false });
+  const dispose = env.start();
+  const head = env.doc.querySelectorAll('.rt-proj-head').find(h => h.dataset.project === 'beta');
+  const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+  const open = () => {
+    head.dispatchEvent({ type: 'contextmenu', clientX: 220, clientY: 20 });
+    assert.equal(menu.hidden, false);
+    return menu.querySelectorAll('[role="menuitem"]');
+  };
+  return { env, dispose, head, menu, open, header, calls, makeButton, ...target };
+}
+
+test('Web project menu opens the matching workspace draft and leaves focus in the composer', () => {
+  const { env, dispose, head, menu, open, calls, button } = projectChatFixture();
+  try {
+    const composer = env.makeEl('textarea');
+    env.body.append(composer);
+    button.addEventListener('click', () => {
+      composer.focus();
+      env.setWebSession({ id: 'draft-b', workspaceId: 'beta', isBlank: true });
+      env.triggerWebChange();
+    });
+    head.click();
+    const items = open();
+    assert.deepEqual(items.map(b => b.textContent), ['New chat in this project', 'Expand group', 'Close group']);
+    env.doc.activeElement.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
+    assert.ok(env.doc.activeElement === items[0]);
+    items[0].click();
+    assert.equal(menu.hidden, true);
+    assert.ok(env.doc.activeElement === composer);
+    env.triggerMutation();
+    const active = () => env.doc.querySelector('.rt-list .rt-active');
+    assert.equal(active().dataset.id, 'draft-b');
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    // The host may reuse this blank session even when the user folds the group again.
+    head.click();
+    open()[0].click();
+    env.triggerMutation();
+    assert.equal(active().dataset.id, 'draft-b');
+    assert.deepEqual(calls, ['beta', 'beta']);
+    env.setWebSession({ id: 'sent-b', title: 'New thread', workspaceId: 'beta', isBlank: false });
+    env.triggerWebChange();
+    env.triggerMutation();
+    assert.equal(active().dataset.id, 'sent-b');
+    assert.equal(active().parentElement.dataset.project, 'beta');
+    assert.equal(env.doc.querySelectorAll('.rt-list .rt-item').length, 3);
+  } finally { dispose(); }
+});
+
+test('Keyboard New chat returns focus to the project if the button vanishes or the host leaves focus unset', () => {
+  const { env, dispose, head, menu, calls, button } = projectChatFixture();
+  try {
+    const selectNewChat = () => {
+      head.focus();
+      head.dispatchEvent({ type: 'keydown', key: 'F10', shiftKey: true });
+      env.doc.activeElement.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
+      assert.equal(env.doc.activeElement.textContent, 'New chat in this project');
+      return env.doc.activeElement;
+    };
+    // The test DOM leaves focus on the detached menu item unless the host moves it.
+    selectNewChat().click();
+    assert.ok(env.doc.activeElement === head);
+    button.addEventListener('click', () => env.body.focus());
+    selectNewChat().click();
+    assert.ok(env.doc.activeElement === head);
+    const item = selectNewChat();
+    button.remove(); // Before the sidebar observer gets a chance to disable the item.
+    item.click();
+    assert.equal(menu.hidden, true);
+    assert.ok(env.doc.activeElement === head);
+    assert.deepEqual(calls, ['beta', 'beta']);
+  } finally { dispose(); }
+});
+
+test('Losing the workspace action keeps the project menu open and its other commands usable', () => {
+  const { env, dispose, menu, open, head, calls, row, button } = projectChatFixture();
+  try {
+    const [create, toggle, close] = open();
+    create.focus();
+    button.remove();
+    env.triggerMutation();
+    assert.equal(menu.hidden, false);
+    assert.equal(create.disabled, true);
+    assert.ok(env.doc.activeElement === toggle);
+    assert.equal(close.disabled, false);
+    toggle.dispatchEvent({ type: 'keydown', key: 'ArrowUp' });
+    assert.ok(env.doc.activeElement.classList.contains('rt-swatch'));
+    row.append(button);
+    env.triggerMutation();
+    assert.equal(create.disabled, false);
+    assert.ok(env.doc.activeElement.classList.contains('rt-swatch'));
+    button.remove();
+    env.triggerMutation();
+    toggle.click();
+    assert.equal(head.getAttribute('aria-expanded'), 'false');
+    assert.equal(menu.hidden, true);
+    assert.deepEqual(calls, []);
+  } finally { dispose(); }
+});
+
+test('Clearing session.new hides the project command even when the workspace button still has a label', () => {
+  const { dispose, open, header, button } = projectChatFixture();
+  try {
+    header.removeAttribute('aria-keyshortcuts');
+    button.removeAttribute('aria-keyshortcuts');
+    button.setAttribute('aria-label', 'New session in Same name');
+    assert.deepEqual(open().map(b => b.textContent), ['Collapse group', 'Close group']);
+    header.setAttribute('aria-keyshortcuts', 'Meta+N');
+    button.setAttribute('aria-keyshortcuts', 'Meta+N');
+    assert.equal(open()[0].textContent, 'New chat in this project');
+  } finally { dispose(); }
+});
+
+test('Web project menu requires a unique live workspace action and never falls back to global New chat', () => {
+  const { env, dispose, menu, open, header, calls, group, row, button, makeButton } = projectChatFixture('zh-CN');
+  try {
+    const unavailable = () => assert.deepEqual(open().map(b => b.textContent), ['收起分组', '关闭整组']);
+    const [create] = open();
+    assert.equal(create.textContent, '在此项目中新建对话');
+    button.disabled = true;
+    create.click();
+    unavailable();
+    button.disabled = false;
+    button.setAttribute('aria-disabled', 'true');
+    unavailable();
+    button.removeAttribute('aria-disabled');
+    header.setAttribute('aria-keyshortcuts', 'Meta+N');
+    unavailable();
+    button.setAttribute('aria-keyshortcuts', 'Meta+N');
+    const extra = makeButton('extra');
+    row.append(extra);
+    unavailable();
+    extra.remove();
+    row.setAttribute('data-row-key', 'workspace:alpha');
+    unavailable();
+    row.setAttribute('data-row-key', 'workspace:beta');
+    group.setAttribute('data-sidebar-group', 'alpha');
+    unavailable();
+    group.setAttribute('data-sidebar-group', 'beta');
+    const copy = addWebWorkspace(env, 'beta', 'Same name', []);
+    unavailable();
+    copy.remove();
+    button.remove();
+    const nested = addWebWorkspace(env, 'child', 'Same name', []);
+    nested.querySelector('[data-workspace-drag-row]').append(button);
+    row.append(nested);
+    unavailable();
+    row.append(button);
+    nested.remove();
+    const [live] = open();
+    assert.equal(live.textContent, '在此项目中新建对话');
+    group.remove();
+    env.triggerMutation();
+    assert.equal(menu.hidden, false);
+    assert.equal(live.disabled, true);
+    unavailable();
+    assert.deepEqual(calls, []);
+    assert.deepEqual(env.navCalls, []);
+  } finally { dispose(); }
+});
+
 test('An open project menu follows another window: color, collapse label, and closes when the group goes', () => {
   const shared = new Map([
     ['ruoyu-horizontal-tabs:v1', JSON.stringify([{ id: 'a1', title: 'A1' }, { id: 'b1', title: 'B1' }])],
@@ -1279,6 +1519,7 @@ test('An open project menu follows another window: color, collapse label, and cl
     headA.dispatchEvent({ type: 'contextmenu', clientX: 220, clientY: 20, bubbles: true, preventDefault() {}, stopPropagation() {} });
     const menu = envA.doc.querySelector('#ruoyu-chat-tabs-menu');
     assert.equal(menu.hidden, false);
+    assert.deepEqual(menu.querySelectorAll('[role="menuitem"]').map(b => b.textContent), ['Collapse group', 'Close group']);
     const checked = () => menu.querySelector('.rt-swatch[aria-checked="true"]')?.dataset.color;
     const toggleLabel = () => menu.querySelectorAll('button').filter(b => !b.classList.contains('rt-swatch'))[0].textContent;
     const before = checked();
@@ -1296,6 +1537,214 @@ test('An open project menu follows another window: color, collapse label, and cl
     envA.dispatchWindow({ type: 'storage', key: 'ruoyu-horizontal-tabs:v1:prefs', newValue: shared.get('ruoyu-horizontal-tabs:v1:prefs') });
     assert.equal(menu.hidden, true);
   } finally { disposeB(); disposeA(); }
+});
+
+function pointer(el, type, clientX) {
+  el.dispatchEvent({ type: 'pointer' + type, clientX, clientY: 14, button: 0, buttons: 1, pointerId: 2, bubbles: true });
+}
+
+function projectDrag(t, { rtl = false, reduced = false } = {}) {
+  const tabs = T('b', 'q', 'a', 'c', { id: 'b1', title: 'Child', parent: 'b' });
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify(tabs),
+    'ruoyu-horizontal-tabs:v1:prefs': JSON.stringify({ groupByProject: true }),
+    'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ b: true }),
+  } });
+  addWebWorkspace(env, 'p', 'Project', [tabs[0], tabs[1], tabs[4]]);
+  addWebWorkspace(env, '', '', tabs.slice(2, 4));
+  env.setWebSession(tabs[0]);
+  env.setComputed({ direction: rtl ? 'rtl' : 'ltr', columnGap: '2px', marginInlineEnd: '4px' });
+  env.win.matchMedia = q => ({ matches: reduced && q === '(prefers-reduced-motion: reduce)' });
+  t.after(env.start());
+  const list = env.doc.querySelector('.rt-list'), [group, a, c] = list.children;
+  const [, b, q] = group.children;
+  b.offsetParent = q.offsetParent = group;
+  // Row 2 is the island: positioned in the bar, 200px wide here.
+  const row = env.doc.querySelector('.rt-sub');
+  env.doc.querySelector('#ruoyu-chat-tabs').setRect({ left: 0, width: 920 });
+  list.setRect({ left: 10, width: 900 });
+  row.setRect({ left: 0, width: 200 });
+  group.setRect({ left: rtl ? 640 : 0, width: 260 });
+  b.setRect({ left: rtl ? 102 : 58, width: 100 });
+  q.setRect({ left: rtl ? 0 : 160, width: 100 });
+  a.setRect({ left: rtl ? 534 : 266, width: 100 });
+  c.setRect({ left: rtl ? 432 : 368, width: 100 });
+  env.triggerMutation();
+  return { env, list, group, a, b, q, c, row };
+}
+
+test('A project settles as one block even when a member is grabbed mid-slide', t => {
+  const { env, list, group, a, b, c, row } = projectDrag(t);
+  const frames = [];
+  const slide = { currentTime: 36, cancel() { this.cancelled = true; } };
+  group.getBoundingClientRect = () => ({ left: list.children[0] === a ? 106 : group.style.translate ? 37 : 0 });
+  group.animate = keyframes => { frames.push(keyframes.translate); return slide; };
+  pointer(a, 'down', 300);
+  assert.equal(row.hidden, true, 'selecting A hides the previous thread’s children before dragging');
+  pointer(a, 'move', 20);
+  assert.equal(group.style.translate, '106px');
+  assert.equal(c.style.translate, '4px');
+  assert.ok(!b.style.translate);
+  group.setRect({ left: 106 });
+  pointer(a, 'up', 20);
+  assert.equal(list.children[0], a);
+  eq(frames, [['-69px', '0px']]);
+
+  env.setComputed({ translate: '-50px', columnGap: '2px' });
+  const joined = [];
+  row.animate = frames => {
+    const animation = { frames, cancel() { this.cancelled = true; } };
+    joined.push(animation);
+    return animation;
+  };
+  pointer(b, 'down', 130);
+  // The island joins its parent's slide at the same point in time.
+  eq(joined.map(anim => [anim.frames.translate, anim.currentTime]), [[['-69px', '0px'], 36]]);
+  pointer(b, 'move', 150);
+  assert.ok(!slide.cancelled);
+  assert.ok(joined.every(anim => anim.cancelled), 'direct dragging takes over the island');
+  assert.equal(row.style.translate, '-30px');
+  assert.equal(b.style.translate, '20px');
+  // The container advances 12px while the pointer stays put.
+  env.setComputed({ translate: '-38px' });
+  pointer(b, 'move', 150);
+  assert.equal(b.style.translate, '8px');
+  slide.onfinish();
+  pointer(b, 'move', 150);
+  assert.equal(b.style.translate, '0px', 'the first tab stays inside its project');
+  pointer(b, 'cancel', 150);
+});
+
+test('Reduced motion skips drop animations when a project returns to first place', t => {
+  const { list, group, a, c } = projectDrag(t, { reduced: true });
+  group.getBoundingClientRect = () => ({ left: group.style.translate ? 37 : list.children[0] === a ? 106 : 0 });
+  a.animate = group.animate = () => assert.fail('unexpected drop animation');
+  pointer(a, 'down', 300);
+  pointer(a, 'move', 20);
+  a.setRect({ left: 0 });
+  group.setRect({ left: 106 });
+  c.setRect({ left: 372 });
+  pointer(a, 'up', 20);
+  assert.equal(list.children[0], a);
+  pointer(a, 'down', 20);
+  pointer(a, 'move', 280);
+  assert.equal(group.style.translate, '-106px');
+  assert.equal(c.style.translate, '-4px');
+  pointer(a, 'up', 280);
+  assert.equal(list.children[0], group);
+  assert.equal(group.style.translate, '');
+  assert.ok(!a.classList.contains('rt-lifted'));
+});
+
+for (const rtl of [false, true]) {
+  test(`Row 2 follows a parent dragged inside its project (${rtl ? 'RTL' : 'LTR'})`, t => {
+    const { env, list, b, q, group, row } = projectDrag(t, { rtl });
+    const sign = rtl ? -1 : 1;
+    // The 200px island is centred under B: B starts at 10px list inset + its place in the group.
+    assert.equal(row.style['--rt-sub-x'], rtl ? '702px' : '18px');
+    assert.equal(row.style['--rt-sub-tether'], '100px');
+    const start = b.offsetLeft + 20;
+    pointer(b, 'down', start);
+    pointer(b, 'move', start + sign * 70);
+    assert.equal(b.style.translate, sign * 70 + 'px');
+    assert.equal(q.style.translate, -sign * 102 + 'px');
+    assert.equal(row.style.translate, sign * 70 + 'px');
+    list.scrollLeft = sign * 10;
+    pointer(b, 'move', start + sign * 70);
+    assert.equal(b.style.translate, sign * 80 + 'px');
+    assert.equal(row.style.translate, sign * 70 + 'px', 'the island does not inherit Row 1 scroll');
+    b.setRect({ left: q.offsetLeft });
+    pointer(b, 'up', start + sign * 70);
+    assert.equal(group.children[2], b);
+    // Row 1 is still scrolled by 10px, so B's new slot sits 10px further toward the start.
+    assert.equal(row.style['--rt-sub-x'], rtl ? '610px' : '110px');
+    assert.equal(row.style.translate, '');
+    env.frame();
+    assert.equal(row.style.translate, '');
+  });
+}
+
+test('A session change before pickup lets Row 2 follow a neighbouring project through the drop', t => {
+  const { env, group, a, b, row } = projectDrag(t);
+  pointer(a, 'down', 300);
+  assert.ok(row.hidden);
+  // The host first confirms A, then switches back to B before the drag starts.
+  for (const id of ['a', 'b']) {
+    env.setWebSession({ id, title: id.toUpperCase() });
+    env.triggerMutation();
+  }
+  assert.ok(!row.hidden);
+  pointer(a, 'move', 20);
+  assert.equal(group.style.translate, '106px');
+  // The project has moved only 37px. Track its painted position while the pointer rests.
+  b.getBoundingClientRect = () => ({ left: 10 + 58 + 37 });
+  env.frame();
+  assert.equal(row.style.translate, '37px');
+  const slides = [];
+  row.getBoundingClientRect = () => ({ left: parseFloat(row.style['--rt-sub-x']) + (parseFloat(row.style.translate) || 0) });
+  row.animate = frames => { slides.push(frames.translate); return { cancel() {} }; };
+  group.setRect({ left: 106 });
+  pointer(a, 'up', 20);
+  assert.equal(row.style['--rt-sub-x'], '124px');
+  eq(slides, [['-69px', '0px']]);
+});
+
+test('Dropping mid-slide starts both tabs at their painted positions and clears the preview', () => {
+  const env = createStrictEnv({ host: 'ext', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]),
+  } });
+  const dispose = env.start();
+  try {
+    const list = env.doc.querySelector('#ruoyu-chat-tabs .rt-list');
+    const [a, b] = list.children;
+    const animations = new Map();
+    for (const [i, el] of [a, b].entries()) {
+      el.setRect({ left: i * 102, width: 100 });
+      el.getBoundingClientRect = () => {
+        const slot = list.children.indexOf(el) * 102;
+        // The pointer has moved 80px, but the neighbour has only slid 30px so far.
+        const dx = el.style.translate ? (el === a ? parseFloat(el.style.translate) : -30) : 0;
+        return { left: slot + dx, width: 100 };
+      };
+      el.animate = frames => {
+        const animation = { frames, cancel() { this.cancelled = true; } };
+        animations.set(el, animation);
+        return animation;
+      };
+    }
+    const send = (type, clientX) => a.dispatchEvent({ type, clientX, clientY: 14, button: 0, buttons: 1, pointerId: 1, bubbles: true });
+    send('pointerdown', 10);
+    send('pointermove', 90);
+    assert.equal(a.style.translate, '80px');
+    assert.equal(b.style.translate, '-102px');
+    send('pointerup', 90);
+    eq(list.children.map(el => el.dataset.id), ['b', 'a']);
+    eq(animations.get(a).frames.translate, ['-22px', '0px']);
+    eq(animations.get(b).frames.translate, ['72px', '0px']);
+    assert.equal(a.style.translate, '');
+    assert.equal(b.style.translate, '');
+
+    // Grab A again while B still has 51px to travel. Its old finish handler must
+    // neither drop the new lift nor snap B to the end of the interrupted slide.
+    const old = [...animations.values()];
+    a.setRect({ left: 102 });
+    b.setRect({ left: 0 });
+    env.setComputed({ translate: '51px' });
+    const writes = [];
+    Object.defineProperty(b.style, 'translate', {
+      get() { return writes.at(-1); }, set(value) { writes.push(value); },
+    });
+    send('pointerdown', 112);
+    send('pointermove', 91);
+    assert.ok(old.every(animation => animation.cancelled));
+    assert.deepEqual(writes, ['51px', '']);
+    for (const animation of old) animation.onfinish();
+    assert.ok(a.classList.contains('rt-lifted'));
+    send('pointercancel', 91);
+    eq(list.children.map(el => el.dataset.id), ['b', 'a']);
+    animations.get(a).onfinish();
+    assert.ok(!a.classList.contains('rt-lifted'));
+  } finally { dispose(); }
 });
 
 test('Dragging right after a group opens stops its fade-in, and the fade never uses transform', () => {

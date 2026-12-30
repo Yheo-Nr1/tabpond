@@ -333,6 +333,28 @@ test('collapsing with other subthreads to hide keeps the one on screen', () => {
   assert.equal(m.collapseLeavesAll(tabs, lineage, 'a1', 'a'), false);
 });
 
+test('drag preview crosses a project as one block and reverses without accumulating offsets', () => {
+  const units = [{ left: 0, width: 100 }, { left: 106, width: 320 }, { left: 432, width: 100 }];
+  const plan = { from: 0, lo: 0, hi: 2 };
+  // The project midpoint is 266. The leading edge must pass it to swap.
+  eq(m.dragPreview(units, plan, 166), { dx: 166, to: 0 });
+  eq(m.dragPreview(units, plan, 167), { dx: 167, to: 1 });
+  eq(m.dragPreview(units, plan, 900), { dx: 432, to: 2 });
+  eq(m.dragPreview(units, plan, 40), { dx: 40, to: 0 });
+  eq(m.dragPreview(units, { ...plan, from: 2 }, -900), { dx: -432, to: 0 });
+});
+
+test('a Row 2 subtree stays between siblings of the same parent in either reading direction', () => {
+  const units = [0, 102, 306, 408].map((left, i) => ({ left, width: i === 1 ? 202 : 100 }));
+  const plan = { from: 1, lo: 1, hi: 2 };
+  eq(m.dragPreview(units, plan, -150), { dx: 0, to: 1 });
+  eq(m.dragPreview(units, plan, 90), { dx: 90, to: 2 });
+  eq(m.dragPreview(units, plan, 400), { dx: 102, to: 2 });
+  const rtl = units.map(u => ({ ...u, left: u.left - 508 }));
+  eq(m.dragPreview(rtl, plan, 400), { dx: 102, to: 2 });
+  eq(m.dragPreview(units, { ...plan, hi: 1 }, 90), { dx: 0, to: 1 });
+});
+
 test('drag gap stays inside the units a tab can swap with', () => {
   // a (head) at 0..100, a1 98..198, a2 196..296 (subthread tabs overlap by the -2px margin
   // that eats the 2px gap), b 298..398.
@@ -610,6 +632,15 @@ test('visiblePlan moves whole subtrees: a hidden unit between subtrees of differ
   const entries2 = [{ id: 'R', head: true, root: 'R' }, ...['B', 'X', 'A', 'A1'].map(id => ({ id, root: 'R', head: false }))];
   const again = m.dropMember(['R', 'B', 'A', 'A1'].map(id => ({ id })), view2, lineage, m.visiblePlan(m.dragPlan(entries2, 'A', lineage), onScreen), 0, {});
   eq(again.subOrder.R, ['A', 'A1', 'X', 'B']);
+});
+
+test('islandFollow moves the island with its parent only as far as the bar allows', () => {
+  const anchor = { width: 900, center: 450, iw: 300, x: 300 };
+  eq(m.islandFollow(anchor, 50), { dx: 50, tether: 150 });
+  // Pulled right past the edge: the island stops 10 px inside, the tether keeps pointing at the parent.
+  eq(m.islandFollow(anchor, 300), { dx: 290, tether: 160 });
+  eq(m.islandFollow(anchor, -400), { dx: -290, tether: 40 });
+  eq(m.islandFollow(anchor, 0), { dx: 0, tether: 150 });
 });
 
 test('styles cover the subthread island, its stack, one-shot animation and the summary island offsets', () => {
