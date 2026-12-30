@@ -1248,7 +1248,10 @@
       const anim = ghost.animate([{ clipPath: clip(0), opacity: 1 }, { clipPath: clip(d), opacity: 0 }],
         { duration: GROUP_MS, easing: EASE_OUT, fill: 'both' });
       anim.currentTime = start;
-      rec = { kind: 'out', anim, ghost };
+      // The folded header fades in under the ghost, so the two labels never show at once.
+      const show = p.wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GROUP_MS, easing: EASE_OUT });
+      show.currentTime = start;
+      rec = { kind: 'out', anim, ghost, fades: [show] };
       anim.onfinish = () => { if (projMotion.get(pKey) === rec) { projMotion.delete(pKey); ghost.remove(); } };
     } else {
       const anim = p.wrap.animate([{ clipPath: clip(d) }, { clipPath: clip(0) }], { duration: GROUP_MS, easing: EASE_OUT });

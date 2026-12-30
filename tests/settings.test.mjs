@@ -2222,6 +2222,9 @@ test('Project motion: folding clips a ghost of the tabs into the header while th
     const fold = animations.find(a => a.el === ghost());
     eq(fold.keyframes.map(k => k.clipPath), ['inset(0 0px 0 0 round 9px)', 'inset(0 180px 0 0 round 9px)']);
     assert.equal(fold.options.direction, undefined);
+    // The folded header fades in under the ghost instead of doubling its label.
+    const cross = animations.find(a => a.el === wrap && a.keyframes[0].opacity === 0);
+    assert.ok(cross && cross.currentTime === fold.currentTime);
     const slide = animations.find(a => a.el === x);
     eq(slide.keyframes.translate, ['180px', '0px'], 'X slides in from where it was painted');
     fold.finish();

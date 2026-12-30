@@ -634,3 +634,18 @@ test('easeOut follows the bar curve and easeOutInv undoes it', () => {
   assert.ok(m.easeOut(0.25) > 0.6, 'ease-out: most of the way early');
   for (const v of [0.1, 0.5, 0.9]) assert.ok(Math.abs(m.easeOut(m.easeOutInv(v)) - v) < 1e-6);
 });
+
+test('a folding group\'s ghost out-ranks .rt-proj-group, so it leaves the row\'s flow and keeps its slot', () => {
+  // The ghost is a copy of the group and carries .rt-proj-group: a rule of equal weight placed
+  // earlier lost to its position:relative and margins, and the ghost was laid out at the end of
+  // the row, then shifted by its left/top (1.12.3: "the folding animation flies").
+  const css = readFileSync(new URL('src/tabs.css', root), 'utf8') + '\n' + readFileSync(new URL('src/tabs-web.css', root), 'utf8');
+  const ghostRule = '#ruoyu-chat-tabs .rt-proj-group.rt-proj-ghost{';
+  const at = css.indexOf(ghostRule);
+  assert.ok(at >= 0, 'the ghost rule names both classes');
+  assert.match(css.slice(at, css.indexOf('}', at)), /position:absolute;.*margin:0/);
+  // Every rule of the same or lower weight that positions or spaces the group comes before it.
+  for (const m of css.matchAll(/#ruoyu-chat-tabs \.rt-proj-group(?::first-child)?\{[^}]*\}/g)) {
+    if (/position|margin/.test(m[0])) assert.ok(m.index < at, m[0].slice(0, 60));
+  }
+});
