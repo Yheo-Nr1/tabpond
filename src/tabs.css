@@ -40,25 +40,32 @@
 #ruoyu-chat-tabs .rt-sub .rt-item.rt-stashed{display:none}
 /* The stack: subthreads not opened yet, as overlapping bubbles with their harness logo (a neutral
    agent glyph when there is none), ringed in their state colour. They fan out on hover; pressing the stack lists them all. */
-#ruoyu-chat-tabs .rt-stash{flex:none;display:inline-flex;align-items:center;height:26px;padding:0 6px 0 3px;border-radius:13px;transition:background-color var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-press) ease-out}
+#ruoyu-chat-tabs .rt-stash{--rt-stack-shift:0px;--rt-inline-dir:1;flex:none;display:inline-flex;align-items:center;column-gap:3px;height:26px;padding:0 6px 0 3px;border-radius:13px;transition:background-color var(--rt-t-fast) var(--rt-ease),transform var(--rt-t-press) ease-out}
 #ruoyu-chat-tabs :is(.rt-stash,.rt-sub-sep)[hidden]{display:none}
 #ruoyu-chat-tabs .rt-stash:hover,#ruoyu-chat-tabs .rt-stash[aria-expanded=true]{background:var(--rt-hover)}
 #ruoyu-chat-tabs .rt-stash:active{transform:scale(.96)}
 #ruoyu-chat-tabs .rt-stash:focus-visible{border-radius:13px}
-#ruoyu-chat-tabs .rt-ava{position:relative;flex:none;display:grid;place-items:center;width:22px;height:22px;margin-inline-start:-5px;border-radius:50%;background:var(--rt-ava-bg);color:var(--rt-fg);box-shadow:0 0 0 2px var(--rt-ava-sep),inset 0 0 0 1.5px var(--rt-ava-ring,transparent);transition:margin-inline-start var(--rt-t-med) var(--rt-ease)}
-#ruoyu-chat-tabs .rt-ava:first-child{margin-inline-start:0}
+#ruoyu-chat-tabs .rt-ava{position:relative;flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--rt-ava-bg);color:var(--rt-fg);box-shadow:0 0 0 2px var(--rt-ava-sep),inset 0 0 0 1.5px var(--rt-ava-ring,transparent)}
+/* Reserve the fanned width so hovering never moves the island or its hit area. */
+#ruoyu-chat-tabs .rt-stash:dir(rtl){--rt-inline-dir:-1}
+#ruoyu-chat-tabs .rt-stash:where(:has(>.rt-ava:nth-child(2))){--rt-stack-shift:4px}
+#ruoyu-chat-tabs .rt-stash:where(:has(>.rt-ava:nth-child(3))){--rt-stack-shift:8px}
+#ruoyu-chat-tabs .rt-stash:is(:focus-visible,[aria-expanded=true]){--rt-stack-shift:0px}
+@media(hover:hover){#ruoyu-chat-tabs .rt-stash:hover{--rt-stack-shift:0px}}
+#ruoyu-chat-tabs .rt-stash>:is(.rt-ava,.rt-stash-more){translate:0px;transition:translate var(--rt-t-med) var(--rt-ease)}
+#ruoyu-chat-tabs .rt-stash>.rt-ava:first-child{translate:calc(var(--rt-inline-dir) * var(--rt-stack-shift))}
+#ruoyu-chat-tabs .rt-stash>:is(.rt-ava:not(:first-child,:has(+.rt-ava)),.rt-stash-more){translate:calc(-1 * var(--rt-inline-dir) * var(--rt-stack-shift))}
 #ruoyu-chat-tabs .rt-ava .rt-agent{width:13px!important;height:13px!important;opacity:1}
 :is(#ruoyu-chat-tabs,#ruoyu-chat-tabs-menu) .rt-agent-generic{color:var(--rt-muted)}
 #ruoyu-chat-tabs-menu .rt-menu-ico{position:relative;flex:none;display:inline-flex;width:16px;height:16px}
 #ruoyu-chat-tabs-menu .rt-menu-ico .rt-agent{width:16px;height:16px}
 #ruoyu-chat-tabs-menu .rt-menu-ico .rt-dot{position:absolute;right:-3px;bottom:-3px;width:7px;height:7px;box-shadow:0 0 0 1.5px var(--rt-solid)}
 #ruoyu-chat-tabs-menu .rt-menu-ico .rt-dot[data-state=running]{width:10px;height:10px;right:-4px;bottom:-4px;background:var(--rt-solid);box-shadow:none}
-#ruoyu-chat-tabs .rt-stash:is(:hover,:focus-visible,[aria-expanded=true]) .rt-ava:not(:first-child){margin-inline-start:3px}
 #ruoyu-chat-tabs .rt-ava[data-state=done]{--rt-ava-ring:var(--color-text-info-ghost-hover,#0169cc)}
 #ruoyu-chat-tabs .rt-ava[data-state=waiting]{--rt-ava-ring:var(--color-text-warning,#e8a317)}
 #ruoyu-chat-tabs .rt-ava[data-state=error]{--rt-ava-ring:var(--color-text-danger,#e5484d)}
 #ruoyu-chat-tabs .rt-ava[data-state=running]::after{content:'';position:absolute;inset:-1px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--rt-muted);animation:rt-spin .9s linear infinite}
-#ruoyu-chat-tabs .rt-stash-more{flex:none;padding-inline:6px 1px;color:var(--rt-muted);font-size:11px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+#ruoyu-chat-tabs .rt-stash-more{flex:none;padding-inline:3px 1px;color:var(--rt-muted);font-size:11px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
 #ruoyu-chat-tabs .rt-sub-sep{flex:none;width:1px;height:16px;margin-inline:3px;background:var(--rt-line)}
 #ruoyu-chat-tabs .rt-list{position:relative;display:flex;align-items:center;gap:2px;min-width:0;flex:1;height:100%;overflow-x:auto;scrollbar-width:none}
 #ruoyu-chat-tabs .rt-list::-webkit-scrollbar{display:none}
