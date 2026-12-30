@@ -76,10 +76,9 @@ test('discovered subthreads give open main tabs a badge even before any subthrea
   s = m.shown(view, lineage, 'a', r => r === 'a');
   eq(ids(s.filter(e => e.head)), ['a', 'b']);
   eq(ids(s.filter(e => !e.head)), ['a1', 'a2', 'a3']);
-  // Single discovered subthread active: collapseLeavesAll is true, badge goes back to main tab.
+  // Single subthread on screen, collapsed: the badge expands, staying on it.
   const oneView = m.withDiscovered(T('a', 'a1'), L({ a1: 'a' }), [{ id: 'a1', title: 'Sub 1' }], {});
-  assert.equal(m.collapseLeavesAll(oneView, L({ a1: 'a' }), 'a1', 'a'), true);
-  eq(m.toggleAction(oneView, L({ a1: 'a' }), 'a1', () => false, 'a'), { expand: false, go: 'a' });
+  eq(m.toggleAction(oneView, L({ a1: 'a' }), 'a1', () => false, 'a'), { expand: true, go: '' });
   // Closing an opened subthread demotes it back to discovered rather than hiding it forever.
   const openedTabs = m.arrange(T('a', 'a2', 'b'), lineage);
   const removed = m.closing(openedTabs, lineage, 'a2', 'close', m.rowOrder(m.shown(m.withDiscovered(openedTabs, lineage, discovered, {}), lineage, 'a2', () => true), 'a2'));
@@ -183,12 +182,16 @@ test('acceptance: A has 3 subthreads; switching to B hides them, back on A they 
   assert.equal(shown[0].open, true);
 });
 
-test('a collapsed group still shows the subthread on screen and its ancestors', () => {
+test('a collapsed group shows no subthreads, even the one on screen; expanded shows them all', () => {
   const lineage = L({ a1: 'a', a2: 'a', deep: 'a1' });
   const tabs = m.arrange(T('a', 'a1', 'a2', 'deep'), lineage);
   const shown = m.shown(tabs, lineage, 'deep', () => false);
-  eq(ids(shown), ['a', 'a1', 'deep']);
-  assert.equal(shown.find(e => e.id === 'deep').depth, 2);
+  eq(ids(shown), ['a']);
+  assert.equal(shown[0].open, false);
+  assert.equal(shown[0].kids, 3);
+  const open = m.shown(tabs, lineage, 'deep', () => true);
+  eq(ids(open), ['a', 'a1', 'deep', 'a2']);
+  assert.equal(open.find(e => e.id === 'deep').depth, 2);
 });
 
 test('collapsed groups sum up the state of their hidden subthreads; shown ones keep their own', () => {
@@ -196,9 +199,11 @@ test('collapsed groups sum up the state of their hidden subthreads; shown ones k
   const tabs = m.arrange([{ id: 'a', title: 'A' }, { id: 'a1', title: '', status: 'done' },
     { id: 'a2', title: '', status: 'running' }, { id: 'a3', title: '', status: 'waiting' }, { id: 'b', title: 'B' }], lineage);
   assert.equal(m.shown(tabs, lineage, 'b', () => false)[0].summary, 'waiting');
-  // a3 on screen shows its own orange dot; the badge sums up the others.
-  const shown = m.shown(tabs, lineage, 'a3', () => false);
-  assert.equal(shown[0].summary, 'running');
+  // a3 on screen but collapsed: the badge sums up every hidden subthread, a3 included.
+  assert.equal(m.shown(tabs, lineage, 'a3', () => false)[0].summary, 'waiting');
+  // Expanded, each shows its own state and the badge has nothing hidden to sum up.
+  const shown = m.shown(tabs, lineage, 'a3', () => true);
+  assert.equal(shown[0].summary, '');
   assert.equal(shown.find(e => e.id === 'a3').tab.status, 'waiting');
   assert.equal(m.shown(tabs, lineage, 'a', () => true)[0].summary, '');
   assert.equal(m.urgent('error', 'running'), 'error');
@@ -260,60 +265,26 @@ test('rowFacts reads the sidebar thread tree attributes', () => {
 test('multi-level subthreads join the topmost thread; unknown parents degrade to main threads', () => {
   const { tabs, entries } = pipeline(T('c'), { tree: { parents: { c: 'b', b: 'a' }, nodes: {} }, active: 'c' });
   eq(ids(tabs), ['a', 'c']);           // only the main thread tab is added, not b
-  eq(ids(entries), ['a', 'c']);
-  assert.equal(entries[1].parent, 'b');
+  eq(ids(entries), ['a']);             // collapsed: c hides under a's badge
+  const open = m.shown(tabs, new Map([['c', 'b'], ['b', 'a']]), 'c', () => true);
+  eq(ids(open), ['a', 'c']);
+  assert.equal(open[1].parent, 'b');
   const lone = pipeline(T('orphan', 'x'), { active: 'orphan' });
   eq(ids(lone.entries), ['orphan', 'x']);
 });
 
-test('following the sidebar: the first state is a baseline, changes win, the bar toggle stays until the next change', () => {
-  const expanded = {}, seen = new Map();
-  // Loaded with A already expanded in the sidebar: groups still start collapsed.
-  assert.equal(m.followSidebar(expanded, seen, new Map([['a', true]])), false);
-  assert.equal(Object.hasOwn(expanded, 'a'), false);
-  // The user collapses, then expands, A in the sidebar: the bar follows each change.
-  assert.equal(m.followSidebar(expanded, seen, new Map([['a', false]])), true);
-  assert.equal(expanded.a, false);
-  assert.equal(m.followSidebar(expanded, seen, new Map([['a', true]])), true);
-  assert.equal(expanded.a, true);
-  // The user collapses in the bar; the unchanged sidebar does not undo it.
-  expanded.a = false;
-  assert.equal(m.followSidebar(expanded, seen, new Map([['a', true]])), false);
-  assert.equal(expanded.a, false);
-  // The row disappears (project collapsed) and comes back unchanged: nothing moves.
-  m.followSidebar(expanded, seen, new Map());
-  m.followSidebar(expanded, seen, new Map([['a', true]]));
-  assert.equal(expanded.a, false);
-  // A saved bar state is never replaced by the sidebar's first state.
-  const saved = { b: true }, seen2 = new Map();
-  m.followSidebar(saved, seen2, new Map([['b', false]]));
-  assert.equal(saved.b, true);
-});
-
-test('following the sidebar: main threads without a tab only move their baseline (no race with pruning)', () => {
-  const expanded = {}, seen = new Map(), tracked = new Set(['x']);
-  m.followSidebar(expanded, seen, new Map([['a', true]]), tracked);
-  m.followSidebar(expanded, seen, new Map([['a', false]]), tracked);
-  m.followSidebar(expanded, seen, new Map([['a', true]]), tracked);
-  assert.equal(Object.hasOwn(expanded, 'a'), false);
-  // Once A has a tab, it starts collapsed whatever the sidebar showed, and follows the next change.
-  tracked.add('a');
-  assert.equal(m.followSidebar(expanded, seen, new Map([['a', true]]), tracked), false);
-  assert.equal(Object.hasOwn(expanded, 'a'), false);
-  assert.equal(m.followSidebar(expanded, seen, new Map([['a', false]]), tracked), true);
-  assert.equal(expanded.a, false);
-});
-
-test('a group whose only subthread is on screen reads as expanded, and collapsing goes back to the main thread', () => {
+test('only the badge opens a group: a subthread on screen stays hidden until then', () => {
   const lineage = L({ a1: 'a' });
   const tabs = m.arrange(T('a', 'a1', 'b'), lineage);
   const head = m.shown(tabs, lineage, 'a1', () => false)[0];
-  assert.equal(head.open, true);   // the badge offers to hide, with the collapse arrow
-  eq(m.toggleAction(tabs, lineage, 'a1', () => false, 'a'), { expand: false, go: 'a' });
+  assert.equal(head.open, false);   // the badge offers to expand
+  eq(m.toggleAction(tabs, lineage, 'a1', () => false, 'a'), { expand: true, go: '' });
+  // Expanded, the badge collapses again, staying on the subthread.
+  eq(m.toggleAction(tabs, lineage, 'a1', () => true, 'a'), { expand: false, go: '' });
   // A chain a -> a1 -> a2 with a2 on screen is the same.
   const chain = L({ a1: 'a', a2: 'a1' }), tabs2 = m.arrange(T('a', 'a1', 'a2'), chain);
-  assert.equal(m.shown(tabs2, chain, 'a2', () => false)[0].open, true);
-  eq(m.toggleAction(tabs2, chain, 'a2', () => false, 'a'), { expand: false, go: 'a' });
+  assert.equal(m.shown(tabs2, chain, 'a2', () => false)[0].open, false);
+  eq(m.toggleAction(tabs2, chain, 'a2', () => false, 'a'), { expand: true, go: '' });
   // On the main thread, the single subthread is hidden and the badge expands it.
   assert.equal(m.shown(tabs, lineage, 'a', () => false)[0].open, false);
   eq(m.toggleAction(tabs, lineage, 'a', () => false, 'a'), { expand: true, go: '' });
@@ -325,12 +296,11 @@ test('collapsing with other subthreads to hide keeps the one on screen', () => {
   const lineage = L({ a1: 'a', a2: 'a', a3: 'a' });
   const tabs = m.arrange(T('a', 'a1', 'a2', 'a3', 'b'), lineage);
   eq(m.toggleAction(tabs, lineage, 'a1', () => true, 'a'), { expand: false, go: '' });
-  eq(ids(m.shown(tabs, lineage, 'a1', () => false)), ['a', 'a1', 'b']);
+  eq(ids(m.shown(tabs, lineage, 'a1', () => false)), ['a', 'b']);
   // Collapsed on a1: the badge expands without moving.
   eq(m.toggleAction(tabs, lineage, 'a1', () => false, 'a'), { expand: true, go: '' });
   // From another group: open A, expanded.
   eq(m.toggleAction(tabs, lineage, 'b', () => false, 'a'), { expand: true, go: 'a' });
-  assert.equal(m.collapseLeavesAll(tabs, lineage, 'a1', 'a'), false);
 });
 
 test('drag preview crosses a project as one block and reverses without accumulating offsets', () => {
@@ -451,13 +421,11 @@ test('drag in Row 2 with multi-level subthreads moves a subtree together and kee
   eq(ids(m.applyDrop(tabs, lineage, planD2, 1)), ['a', 'a1', 'd2', 'd1', 'a2']);
 });
 
-test('drag inside a collapsed group keeps hidden subthreads in their slots', () => {
+test('a collapsed group has no Row 2 to drag in', () => {
   const lineage = L({ a1: 'a', a2: 'a', a3: 'a' });
   const tabs = m.arrange(T('a', 'a1', 'a2', 'a3'), lineage);
-  const entries = m.shown(tabs, lineage, 'a2', () => false);   // Row 1: [a], Row 2: [a2]
-  const plan = m.dragPlan(entries, 'a2', lineage);
-  eq([plan.lo, plan.hi, plan.from], [0, 0, 0]);
-  eq(ids(m.applyDrop(tabs, lineage, plan, 0)), ['a', 'a1', 'a2', 'a3']);
+  const entries = m.shown(tabs, lineage, 'a2', () => false);   // Row 1: [a], no Row 2
+  assert.equal(m.dragPlan(entries, 'a2', lineage), null);
 });
 
 test('shortcuts count Row 1 main tabs only so expanding subthreads never shifts ⌘1–⌘9', () => {

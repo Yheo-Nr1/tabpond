@@ -1972,3 +1972,47 @@ test('Subthread island (Web): an open stack menu follows the list by id, keeps f
     assert.equal(s6Open.tabIndex, 0);
   } finally { dispose(); }
 });
+
+test('Subthread island (Web): groups stay collapsed until the badge opens them; the sidebar and selection never do', () => {
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: { 'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Child', parent: 'p1' }]) },
+  });
+  const grp = addWebWorkspace(env, 'ws-a', 'Alpha', [
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Child', parent: 'p1' },
+    { id: 's2', title: 'Other child', parent: 'p1' },
+  ]);
+  const parentRow = grp.querySelectorAll('[data-row-key]').find(r => r.getAttribute('data-row-key') === 'session:p1');
+  parentRow.setAttribute('aria-expanded', 'true');
+  // Loaded while a subthread is on screen and its parent row is expanded in the sidebar.
+  env.setWebSession({ id: 's1', title: 'Child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    const head = () => bar.querySelector('.rt-list').querySelectorAll('.rt-item').find(i => i.dataset.id === 'p1');
+    assert.equal(subBar.hidden, true);
+    assert.notEqual(bar.dataset.rows, '2');
+    // The parent tab reads as selected: the user is inside its group.
+    assert.ok(head().classList.contains('rt-ancestor-active'));
+    assert.equal(head().querySelector('.rt-open').getAttribute('aria-current'), 'true');
+    // The sidebar collapses and expands the parent: still closed.
+    parentRow.setAttribute('aria-expanded', 'false'); env.triggerMutation();
+    parentRow.setAttribute('aria-expanded', 'true'); env.triggerMutation();
+    assert.equal(subBar.hidden, true);
+    // Switching to the other subthread does not open it either.
+    env.setWebSession({ id: 's2', title: 'Other child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+    env.triggerWebChange(); env.triggerMutation();
+    assert.equal(subBar.hidden, true);
+    assert.ok(head().classList.contains('rt-ancestor-active'));
+    // The badge opens it, remembered in :groups; pressing it again closes it, staying on s2.
+    head().querySelector('.rt-kids').click();
+    assert.equal(subBar.hidden, false);
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:groups')).p1, true);
+    head().querySelector('.rt-kids').click();
+    assert.equal(subBar.hidden, true);
+    assert.equal(JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1:groups')).p1, false);
+    assert.ok(!env.navCalls.includes('p1'));
+  } finally { dispose(); }
+});
