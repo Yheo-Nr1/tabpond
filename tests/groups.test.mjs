@@ -536,31 +536,71 @@ test('renderer stays one function expression without patterns the CodexHost regi
   assert.doesNotMatch(source, /\b(?:row|r|header|conv|host|page|spaced|main)\.(?:style|className|classList)\b/);
 });
 
-test('subIndent aligns Row 2 under the expanded parent tab and clamps when space is tight', () => {
-  // Tab 1 near left edge -> stays at base padding 14.
-  assert.equal(m.subIndent(900, 12, 1), 14);
-  // Tab 2 at x = 228 with 1 subthread -> aligns directly under Tab 2.
-  assert.equal(m.subIndent(900, 228, 1), 228);
-  // Tab 2 at x = 228 with 3 subthreads -> still fits at x = 228 (3 * 184 + 4 = 556 <= 900 - 26 - 228).
-  assert.equal(m.subIndent(900, 228, 3), 228);
-  // Parent near right edge (x = 700) with 3 subthreads -> shifts left to 318 so all 3 fit cleanly.
-  assert.equal(m.subIndent(900, 700, 3), 318);
-  // Many subthreads (10) -> falls back to base padding 14 to use full bar width for horizontal scroll.
-  assert.equal(m.subIndent(900, 228, 10), 14);
-  // Parent scrolled off to the left (negative offset) -> clamped to 14.
-  assert.equal(m.subIndent(900, -50, 1), 14);
+test('islandPlace centres the island under its parent tab and keeps it inside the bar', () => {
+  // Parent in the middle: centred, tether in the middle of the island.
+  eq(m.islandPlace(900, 450, 300), { left: 300, tether: 150 });
+  // Parent near the left edge: pushed in to the margin, tether still over the parent.
+  eq(m.islandPlace(900, 100, 300), { left: 10, tether: 90 });
+  // Parent near the right edge: pulled back inside, tether kept off the rounded end.
+  eq(m.islandPlace(900, 895, 300), { left: 590, tether: 284 });
+  // Parent scrolled out of view to the left: margin, tether clamped to the island's start.
+  eq(m.islandPlace(900, -60, 300), { left: 10, tether: 16 });
+  // Island wider than the bar allows (CSS caps it at the bar minus margins): starts at the margin.
+  eq(m.islandPlace(400, 200, 380), { left: 10, tether: 190 });
+  // Nothing measured yet.
+  eq(m.islandPlace(0, 100, 300), { left: 10, tether: 150 });
 });
 
-test('styles cover the downward sub-row, discovered bubbles, one-shot animation and floating island offsets', () => {
+test('stashPick shows the most urgent unopened subthreads first, in Row 2 order otherwise', () => {
+  const items = [{ id: 'a' }, { id: 'b', status: 'done' }, { id: 'c', status: 'waiting' }, { id: 'd' }, { id: 'e', status: 'running' }, { id: 'f', status: 'error' }];
+  eq(m.stashPick(items).map(t => t.id), ['c', 'f', 'e']);
+  eq(m.stashPick(items, 5).map(t => t.id), ['c', 'f', 'e', 'b', 'a']);
+  eq(m.stashPick([{ id: 'x' }, { id: 'y' }]).map(t => t.id), ['x', 'y']);
+  eq(m.stashPick([]), []);
+});
+
+test('initialOf takes the first whole character of a title', () => {
+  assert.equal(m.initialOf('审查 CSS'), '审');
+  assert.equal(m.initialOf('  check layout'), 'C');
+  assert.equal(m.initialOf('👍🏽 done'), '👍🏽');
+  assert.equal(m.initialOf(''), '·');
+  assert.equal(m.initialOf(null), '·');
+});
+
+test('visiblePlan drags a Row 2 tab only past tabs on screen; stacked ones keep their slots', () => {
+  const lineage = new Map([['a', 'R'], ['b', 'R'], ['c', 'R'], ['d', 'R'], ['b1', 'b']]);
+  const entries = [{ id: 'R', head: true, root: 'R' }, ...['a', 'b', 'b1', 'c', 'd'].map(id => ({ id, root: 'R', head: false }))];
+  const plan = m.dragPlan(entries, 'd', lineage);
+  eq(plan.units, [['a'], ['b', 'b1'], ['c'], ['d']]);
+  // b (with b1) and c are opened, a is stacked out of sight.
+  const shown = new Set(['b', 'b1', 'c', 'd']);
+  const vis = m.visiblePlan(plan, id => shown.has(id));
+  eq(vis, { kind: 'member', units: [['b', 'b1'], ['c'], ['d']], from: 2, lo: 0, hi: 2 });
+  // Dropping d first on screen puts it before b; the stacked a stays where it was.
+  const tabs = ['R', 'b', 'b1', 'c', 'd'].map(id => ({ id }));
+  const view = ['R', 'a', 'b', 'b1', 'c', 'd'].map(id => ({ id }));
+  const res = m.dropMember(tabs, view, lineage, vis, 0, {});
+  eq(res.subOrder.R, ['a', 'd', 'b', 'b1', 'c']);
+  eq(res.tabs.map(t => t.id), ['R', 'd', 'b', 'b1', 'c']);
+  // The dragged unit always stays in the plan, even when it is the only one on screen.
+  eq(m.visiblePlan(plan, () => false), { kind: 'member', units: [['d']], from: 0, lo: 0, hi: 0 });
+  assert.equal(m.visiblePlan(null, () => true), null);
+});
+
+test('styles cover the subthread island, its stack, one-shot animation and the summary island offsets', () => {
   const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
   const webCss = readFileSync(new URL('src/tabs-web.css', root), 'utf8');
-  for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub.rt-sub-enter', '.rt-child', '.rt-discovered', '.rt-nested', '.rt-group-open', '.rt-ancestor-active']) {
+  for (const sel of ['.rt-kids', '.rt-sub', '.rt-sub[hidden]', '.rt-sub.rt-sub-enter', '.rt-child', '.rt-discovered', '.rt-stashed', '.rt-stash', '.rt-ava', '.rt-nested', '.rt-group-open', '.rt-ancestor-active', '#ruoyu-chat-tabs[data-rows="2"]{padding-bottom:var(--rt-sub-band)']) {
     assert.ok(css.includes(sel), sel);
   }
   // Colours come from the theme tokens, so light and dark both work.
   assert.match(css, /--rt-band:color-mix\(in srgb,var\(--rt-fg\)/);
   assert.ok(webCss.includes('.rt-kids'));
   assert.ok(webCss.includes('[data-rows="2"]'));
+  // One row: 38px (and 70px for a group chat's island); with the subthread band: +46px.
   assert.ok(webCss.includes('margin-top:70px!important'));
-  assert.ok(webCss.includes('margin-top:102px!important'));
+  assert.ok(webCss.includes('margin-top:84px!important'));
+  assert.ok(webCss.includes('margin-top:116px!important'));
+  assert.ok(!webCss.includes('margin-top:102px!important'));
+  assert.ok(css.includes('--rt-sub-band:46px'));
 });

@@ -1346,3 +1346,67 @@ test('An idle project menu writes nothing on re-render, so the page observer can
     assert.equal(writes, 0);
   } finally { dispose(); }
 });
+
+test('Subthread island (Web): unopened subthreads wait in the stack, keyboard reaches it, and its menu opens one', () => {
+  const env = createStrictEnv({
+    host: 'web',
+    initialStore: {
+      'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'Opened child', parent: 'p1' }]),
+      'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }),
+    },
+  });
+  addWebWorkspace(env, 'ws-a', 'Alpha', [
+    { id: 'p1', title: 'Parent' },
+    { id: 's1', title: 'Opened child', parent: 'p1' },
+    { id: 's2', title: 'Review styles', parent: 'p1' },
+    { id: 's3', title: 'check layout', parent: 'p1' },
+  ]);
+  env.setWebSession({ id: 's1', title: 'Opened child', workspaceId: 'ws-a', cwd: '/a', isBlank: false, isRemote: false, running: false });
+  const dispose = env.start();
+  try {
+    const bar = env.doc.querySelector('#ruoyu-chat-tabs');
+    const subBar = bar.querySelector('#ruoyu-chat-tabs-sub');
+    const stash = subBar.querySelector('.rt-stash');
+    const menu = env.doc.querySelector('#ruoyu-chat-tabs-menu');
+    assert.equal(subBar.hidden, false);
+    assert.equal(bar.dataset.rows, '2');
+    // The two unopened ones are in Row 2's list but stacked away; the stack shows their initials.
+    const items = subBar.querySelectorAll('.rt-item');
+    const byId = id => items.find(i => i.dataset.id === id);
+    assert.ok(byId('s2').classList.contains('rt-stashed'));
+    assert.ok(byId('s3').classList.contains('rt-stashed'));
+    assert.ok(!byId('s1').classList.contains('rt-stashed'));
+    assert.equal(stash.hidden, false);
+    eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['R', 'C']);
+    assert.match(stash.getAttribute('aria-label'), /2/);
+    assert.equal(subBar.querySelector('.rt-sub-sep').hidden, false);
+    // Keyboard: ArrowDown from the parent lands on the opened subthread, ArrowLeft reaches the stack,
+    // ArrowRight comes back, ArrowUp returns to the parent.
+    const parentOpen = bar.querySelector('.rt-list').querySelectorAll('.rt-open').find(b => b.dataset.id === 'p1');
+    parentOpen.focus();
+    parentOpen.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    const s1Open = byId('s1').querySelector('.rt-open');
+    assert.ok(env.doc.activeElement === s1Open);
+    s1Open.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+    assert.ok(env.doc.activeElement === stash);
+    assert.equal(stash.tabIndex, 0);
+    assert.equal(s1Open.tabIndex, -1);
+    stash.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true });
+    assert.ok(env.doc.activeElement === s1Open);
+    s1Open.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+    stash.dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
+    assert.ok(env.doc.activeElement === parentOpen);
+    // Pressing the stack lists the unopened subthreads; picking one opens it.
+    stash.click();
+    assert.equal(menu.hidden, false);
+    assert.equal(stash.getAttribute('aria-expanded'), 'true');
+    const picks = menu.querySelectorAll('.rt-menu-thread');
+    eq(picks.map(b => b.textContent), ['Review styles', 'check layout']);
+    picks[0].click();
+    assert.equal(menu.hidden, true);
+    assert.equal(stash.getAttribute('aria-expanded'), 'false');
+    assert.ok(env.navCalls.includes('s2'));
+    assert.ok(!byId('s2').classList.contains('rt-stashed'));
+    eq(stash.querySelectorAll('.rt-ava').map(a => a.textContent), ['C']);
+  } finally { dispose(); }
+});
