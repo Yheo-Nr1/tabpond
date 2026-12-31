@@ -1,5 +1,5 @@
 // Pop-out windows across Browser Web UI, Electron Desktop Shell (macOS & Windows),
-// legacy pre-Electron shells, Windows browser discovery, and popped-out layout CSS.
+// minimal showHost backend, and popped-out layout CSS.
 // Run with `node --test tests/`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,11 +8,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { findBrowser } from '../codexhost/backend/browser-windows.mjs';
 import { activate as activateBackend } from '../codexhost/backend/index.mjs';
 
 const root = new URL('../', import.meta.url);
 const source = readFileSync(new URL('src/renderer.js', root), 'utf8');
+const backendSource = readFileSync(new URL('codexhost/backend/index.mjs', root), 'utf8');
 const tabsCss = readFileSync(new URL('src/tabs.css', root), 'utf8');
 const tabsWebCss = readFileSync(new URL('src/tabs-web.css', root), 'utf8');
 
@@ -343,17 +343,16 @@ const flush = () => new Promise(r => setTimeout(r, 30));
 
 // ---- Pure helper tests ----
 
-test('resolvePopoutKind selects native Electron shell before browser or legacy backend', () => {
+test('resolvePopoutKind selects app, native Electron shell, or browser without legacy backend fallback', () => {
   // Desktop app (non-web)
-  assert.equal(m.resolvePopoutKind({ isWeb: false, hasElectronBridge: true, hasNativeOpenSession: false, isDesktopShell: false, shellBackendAvailable: false }), 'app');
-  assert.equal(m.resolvePopoutKind({ isWeb: false, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: false, shellBackendAvailable: false }), '');
-  // Electron desktop shell (macOS / Windows / Linux) — wins even without backend
-  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: true, isDesktopShell: true, shellBackendAvailable: false }), 'native');
+  assert.equal(m.resolvePopoutKind({ isWeb: false, hasElectronBridge: true, hasNativeOpenSession: false, isDesktopShell: false }), 'app');
+  assert.equal(m.resolvePopoutKind({ isWeb: false, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: false }), '');
+  // Electron desktop shell (macOS / Windows / Linux)
+  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: true, isDesktopShell: true }), 'native');
   // Browser Web UI
-  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: false, shellBackendAvailable: false }), 'browser');
-  // Legacy pre-Electron desktop shell — uses backend only when available
-  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: true, shellBackendAvailable: false }), '');
-  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: true, shellBackendAvailable: true }), 'shell');
+  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: false }), 'browser');
+  // Desktop shell without openSession has no pop-out fallback
+  assert.equal(m.resolvePopoutKind({ isWeb: true, hasElectronBridge: false, hasNativeOpenSession: false, isDesktopShell: true }), '');
 });
 
 test('sessionRoute and popupHref format popped-out URLs cleanly across root and subpath origins', () => {
@@ -478,7 +477,7 @@ test('Electron desktop shell native openSession error keeps tab and displays err
   } finally { env.dispose(); }
 });
 
-test('Electron session window Move back invokes native windows/return and closes itself even if backend fails', async () => {
+test('Electron session window Move back invokes windows/return and closes itself even if backend fails', async () => {
   const env = createWebEnv({
     href: 'http://127.0.0.1:4400/?session=t1&cxTabsWindow=1',
     desktopShell: true,
@@ -495,71 +494,16 @@ test('Electron session window Move back invokes native windows/return and closes
     assert.equal(env.backendCalls.length, 1);
     assert.deepEqual(plain(env.backendCalls[0]), {
       method: 'windows/return',
-      params: { native: true, origin: 'http://127.0.0.1:4400', threadId: 't1' },
+      params: { origin: 'http://127.0.0.1:4400', threadId: 't1' },
     });
     assert.equal(env.closed, true, 'Electron session window still closes itself via window.close()');
   } finally { env.dispose(); }
 });
 
-// ---- Legacy pre-Electron desktop shell tests ----
+// ---- Minimal backend handler tests ----
 
-test('legacy desktop shell falls back to backend windows/open and keeps tab + shows notice on failure', async () => {
-  let failOpen = true;
-  const env = createWebEnv({
-    desktopShell: true,
-    nativeOpenSession: null,
-    backendInvoke: async (method) => {
-      if (method === 'windows/status') return { available: true };
-      if (method === 'windows/open') return failOpen ? { ok: false } : { ok: true };
-      return null;
-    },
-    initialTabs: [{ id: 't1', title: 'Alpha' }, { id: 't2', title: 'Beta' }],
-    activeSession: { id: 't1', title: 'Alpha', isBlank: false },
-  });
-  try {
-    await flush();
-    const openMenuAndClick = () => {
-      const item = env.doc.querySelector('#ruoyu-chat-tabs .rt-item[data-id="t1"]');
-      item.dispatchEvent({ type: 'contextmenu', bubbles: true, clientX: 20, clientY: 20 });
-      const btn = env.doc.querySelectorAll('#ruoyu-chat-tabs-menu button').find(b => b.textContent === 'Open in new window');
-      assert.ok(btn && !btn.disabled);
-      btn.click();
-    };
-    openMenuAndClick();
-    await flush();
-    assert.deepEqual(env.tabIds(), ['t1', 't2'], 'tab kept when legacy backend fails');
-    assert.equal(env.notice().hidden, false);
-
-    failOpen = false;
-    openMenuAndClick();
-    await flush();
-    assert.deepEqual(env.tabIds(), ['t2'], 'tab closed once legacy backend succeeds');
-  } finally { env.dispose(); }
-});
-
-// ---- Windows browser discovery & backend handler tests ----
-
-test('findBrowser locates Edge or Chrome on Windows even when ProgramFiles env vars are stripped', () => {
-  // Simulates CodexHost backend worker's stripped env allowlist (no ProgramFiles / ProgramFiles(x86))
-  const strippedEnv = { SystemRoot: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\alice\\AppData\\Local', PATH: 'C:\\Windows\\system32' };
-  const edgePath = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-  assert.equal(findBrowser(strippedEnv, f => f === edgePath), edgePath);
-
-  const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-  assert.equal(findBrowser(strippedEnv, f => f === chromePath), chromePath);
-
-  // Non-C SystemRoot drive
-  const dEdge = 'D:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-  assert.equal(findBrowser({ SystemRoot: 'D:\\Windows' }, f => f === dEdge), dEdge);
-
-  // Custom install on PATH
-  const customChrome = 'E:\\Tools\\Chrome\\chrome.exe';
-  assert.equal(findBrowser({ SystemRoot: 'C:\\Windows', PATH: 'C:\\Windows;E:\\Tools\\Chrome' }, f => f === customChrome), customChrome);
-
-  assert.equal(findBrowser(strippedEnv, () => false), null);
-});
-
-test('backend windows/return with native:true raises local main window via ctx.windows.showHost and skips remote origins', async () => {
+test('backend has no child_process and raises local main window via ctx.windows.showHost while skipping remote origins', async () => {
+  assert.doesNotMatch(backendSource, /\bchild_process\b/);
   const dir = mkdtempSync(path.join(tmpdir(), 'cx-tabs-backend-'));
   try {
     const dataDir = path.join(dir, 'host-extension-data', 'chatgpt-codex-tabs');
@@ -569,22 +513,23 @@ test('backend windows/return with native:true raises local main window via ctx.w
     }));
     const handlers = new Map();
     const shownRoutes = [];
-    const dispose = activateBackend({
+    activateBackend({
       dataDir,
       extensionDir: dir,
       handle: (name, fn) => handlers.set(name, fn),
       windows: { showHost: async route => { shownRoutes.push(route); } },
     });
-    try {
-      const ret = handlers.get('windows/return');
-      const localRes = await ret({ native: true, origin: 'http://127.0.0.1:4400', threadId: 't-123' });
-      assert.deepEqual(localRes, { ok: true, closed: false });
-      assert.deepEqual(shownRoutes, ['/?session=t-123']);
+    assert.deepEqual([...handlers.keys()], ['windows/return']);
+    const ret = handlers.get('windows/return');
+    assert.deepEqual(await ret({ origin: 'http://127.0.0.1:4400', threadId: 'bad id!' }), { ok: false });
 
-      const remoteRes = await ret({ native: true, origin: 'https://remote.example.com', threadId: 't-456' });
-      assert.deepEqual(remoteRes, { ok: true, closed: false });
-      assert.deepEqual(shownRoutes, ['/?session=t-123'], 'remote Host-Switched session must not bounce main window back home');
-    } finally { dispose(); }
+    const localRes = await ret({ origin: 'http://127.0.0.1:4400', threadId: 't-123' });
+    assert.deepEqual(localRes, { ok: true });
+    assert.deepEqual(shownRoutes, ['/?session=t-123']);
+
+    const remoteRes = await ret({ origin: 'https://remote.example.com', threadId: 't-456' });
+    assert.deepEqual(remoteRes, { ok: true });
+    assert.deepEqual(shownRoutes, ['/?session=t-123'], 'remote Host-Switched session must not bounce main window back home');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -592,11 +537,13 @@ test('backend windows/return with native:true raises local main window via ctx.w
 
 // ---- CSS coverage tests ----
 
-test('CSS fixes CodexHost display:contents center-column grid span, macOS traffic lights, Windows titlebar, and error notice', () => {
-  assert.match(tabsWebCss, /\[data-cx-ext-chatgpt-codex-tabs-window\]\s+\[data-cx-region="app"\]\s+\[data-layout-center-col\]\{grid-column:1\/span 2!important\}/);
+test('CSS spans center-column grid item cleanly without legacy wrapper or Tauri selectors', () => {
+  assert.match(tabsWebCss, /\[data-cx-ext-chatgpt-codex-tabs-window\]\s+\[data-cx-region="app"\]\s+\[data-layout-center-col\]\{grid-column:1\/span 2!important;margin-left:var\(--dsh-canvas-inset,8px\)!important\}/);
+  assert.doesNotMatch(tabsWebCss, />:has\(\[data-cx-region="conversation"\]\)/);
+  assert.doesNotMatch(tabsWebCss, /data-tauri-shell/);
   assert.match(tabsWebCss, /\[data-cx-ext-chatgpt-codex-tabs-window\]\s+\[data-cx-region="app"\]>\[data-side="sidebar"\]/);
   assert.match(tabsWebCss, /\[data-cx-ext-chatgpt-codex-tabs-window\]\s+\[data-cx-region="app"\]\s+\[data-shell-leading\]/);
-  assert.match(tabsWebCss, /--dsh-frame-leading-clearance:calc\(var\(--dsh-mac-lights-end,76px\) \+ 20px\)/);
+  assert.match(tabsWebCss, /html\[data-cx-ext-chatgpt-codex-tabs-window\]\[data-platform="darwin"\]\[data-codexhost-shell\]:not\(\[data-fullscreen\]\)/);
   assert.match(tabsWebCss, /top:calc\(var\(--dsh-windows-titlebar-height,0px\) \+ 9px\)/);
   assert.match(tabsCss, /#ruoyu-chat-tabs-notice\{/);
   assert.match(tabsWebCss, /#ruoyu-chat-tabs-notice\{/);

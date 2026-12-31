@@ -45,22 +45,14 @@
       back.disabled = true;
       try { await web.storage.set({ [RETURN_KEY]: { id: session.id, title: session.title || '', at: Date.now() } }); }
       catch { back.disabled = false; return; }
-      const nativeShell = typeof window.__codexhostWindows?.openSession === 'function';
-      if (nativeShell) {
+      if (typeof window.__codexhostWindows?.openSession === 'function') {
         // Electron desktop shell: ask the backend (best-effort) to raise the main window, then close this window.
         await Promise.race([
-          web.backend.invoke('windows/return', { native: true, origin: location.origin, threadId: session.id }).catch(() => null),
+          web.backend.invoke('windows/return', { origin: location.origin, threadId: session.id }).catch(() => null),
           new Promise(resolve => setTimeout(resolve, 500)),
         ]);
-        window.close();
-      } else if (window.__CODEXHOST_DESKTOP_SHELL__ === true) {
-        // Legacy desktop shell: the backend closes the helper/browser window and brings the main window forward.
-        const r = await web.backend.invoke('windows/return', { threadId: session.id }).catch(() => null);
-        if (!r?.ok) window.close();
-      } else {
-        // Browser popup: close directly without activating any desktop shell backend.
-        window.close();
       }
+      window.close();
       clearTimeout(closeGuard);
       closeGuard = setTimeout(() => { if (!disposed) back.disabled = false; }, 1000);
     });
@@ -935,11 +927,10 @@
     }
     return { x, y, w, h };
   }
-  function resolvePopoutKind({ isWeb, hasElectronBridge, hasNativeOpenSession, isDesktopShell, shellBackendAvailable }) {
+  function resolvePopoutKind({ isWeb, hasElectronBridge, hasNativeOpenSession, isDesktopShell }) {
     if (!isWeb) return hasElectronBridge ? 'app' : '';
     if (hasNativeOpenSession) return 'native';
-    if (!isDesktopShell) return 'browser';
-    return shellBackendAvailable ? 'shell' : '';
+    return isDesktopShell ? '' : 'browser';
   }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
     dragPlan, dragPreview, applyDrop, toggleAction, unitGap, rowFacts, lineageFrom, learn, cutPromoted, promote, demote, liftPlan, liftTarget, slotAt, dragZone, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, easeOut, easeOutInv, stashPick, visiblePlan, shortcutTarget, urgent,
@@ -1711,27 +1702,17 @@
     web.navigate?.openThread(id).catch(() => {});
   }
   // Popping a tab out into its own window: from the tab menu, or by dragging the tab off the bar.
-  // Detected by runtime capability rather than host version:
   // - Codex desktop app: its own open-in-new-window bridge message.
   // - Electron CodexHost desktop shell (macOS/Windows/Linux): native window.__codexhostWindows.openSession.
   // - Browser Web UI: window.open popup.
-  // - Legacy pre-Electron CodexHost desktop shell: extension backend windows/open.
-  let shellBackendAvailable = false, shellBackendProbed = false;
   function popoutKind() {
-    const kind = resolvePopoutKind({
+    return resolvePopoutKind({
       isWeb: !!web,
       hasElectronBridge: !!window.electronBridge?.sendMessageFromView,
       hasNativeOpenSession: typeof window.__codexhostWindows?.openSession === 'function',
       isDesktopShell: window.__CODEXHOST_DESKTOP_SHELL__ === true,
-      shellBackendAvailable,
     });
-    if (web && !kind && window.__CODEXHOST_DESKTOP_SHELL__ === true && !shellBackendProbed) {
-      shellBackendProbed = true;
-      web.backend.invoke('windows/status').then(r => { if (!disposed && r?.available) shellBackendAvailable = true; }, () => {});
-    }
-    return kind;
   }
-  popoutKind();
   const errMsg = e => typeof e?.message === 'string' ? e.message.trim() : '';
   // Promoted tabs in a window of their own: moved back, they return to Row 1.
   const promotedOut = new Set();
@@ -1764,15 +1745,6 @@
       return { ok: false, reason: 'blocked' };
     }
   }
-  async function shellPopout(tab, f) {
-    try {
-      const r = await web.backend.invoke('windows/open', { origin: location.origin, threadId: tab.id,
-        title: tab.title || str.untitled, frame: [f.x, f.y, f.w, f.h] });
-      return r?.ok ? { ok: true } : { ok: false, message: typeof r?.error === 'string' ? r.error : '' };
-    } catch (e) {
-      return { ok: false, message: errMsg(e) };
-    }
-  }
   const popping = new Set();
   // `at`: the screen point where a dragged tab was dropped. The window opens under it (where supported).
   function popout(id, at) {
@@ -1786,7 +1758,7 @@
       left: window.screen.availLeft, top: window.screen.availTop,
       width: window.screen.availWidth, height: window.screen.availHeight,
     });
-    const run = kind === 'app' ? appPopout : kind === 'native' ? nativeShellPopout : kind === 'browser' ? browserPopout : shellPopout;
+    const run = kind === 'app' ? appPopout : kind === 'native' ? nativeShellPopout : browserPopout;
     popping.add(id);
     // The thread moves to the new window, as a browser tab dragged out of its window does.
     run(tab, frame).then(res => {

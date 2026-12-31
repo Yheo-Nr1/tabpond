@@ -29,16 +29,14 @@
 #ruoyu-chat-tabs-notice{--rt-menu-bg:var(--dsw-menu-surface-fill,color-mix(in srgb,var(--rt-bg,Canvas) 90%,transparent));--rt-menu-blur:var(--dsw-menu-backdrop-filter,blur(20px) saturate(180%));box-shadow:var(--dsw-elevation-prominent,0 2px 6px rgb(0 0 0/.08),0 12px 32px rgb(0 0 0/.18));font-family:var(--dsw-font-family,-apple-system,sans-serif)}
 [data-cx-ext-chatgpt-codex-tabs-dragging],[data-cx-ext-chatgpt-codex-tabs-dragging] *{user-select:none!important;-webkit-user-select:none!important;cursor:default!important}
 /* A popped-out window shows one thread: no sidebar, no sidebar rail, no resize handle.
-   Newer CodexHost wraps [data-layout-center-col] inside [data-phone-stage] (display: contents),
-   so span both the wrapper (older builds) and the actual center-column grid item. */
+   CodexHost wraps [data-layout-center-col] inside [data-phone-stage] (display: contents),
+   so span the center-column grid item directly across columns 1–2. */
 [data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"]>:has([data-cx-region="sidebar"]),
 [data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"]>[data-side="sidebar"],
 [data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"] [data-shell-leading]{display:none!important}
-[data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"]>:has([data-cx-region="conversation"]),
-[data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"] [data-layout-center-col]{grid-column:1/span 2!important}
-[data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"] [data-layout-center-col]{margin-left:var(--dsh-canvas-inset,8px)!important}
-/* In a macOS desktop shell window (hidden titlebar), keep the conversation title clear of traffic lights. */
-html[data-cx-ext-chatgpt-codex-tabs-window][data-platform="darwin"]:is([data-codexhost-shell],[data-tauri-shell]):not([data-fullscreen]) [data-cx-region="app"]{--dsh-frame-leading-clearance:calc(var(--dsh-mac-lights-end,76px) + 20px)}
+[data-cx-ext-chatgpt-codex-tabs-window] [data-cx-region="app"] [data-layout-center-col]{grid-column:1/span 2!important;margin-left:var(--dsh-canvas-inset,8px)!important}
+/* In a macOS Electron shell window (hidden titlebar), keep the conversation title clear of traffic lights. */
+html[data-cx-ext-chatgpt-codex-tabs-window][data-platform="darwin"][data-codexhost-shell]:not([data-fullscreen]) [data-cx-region="app"]{--dsh-frame-leading-clearance:calc(var(--dsh-mac-lights-end,76px) + 20px)}
 .rt-back-slot{display:contents}
 #ruoyu-chat-tabs-back{position:fixed;top:calc(var(--dsh-windows-titlebar-height,0px) + 9px);right:16px;z-index:46;display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 11px 0 9px;border:0;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,#2631480f);color:var(--dsw-alias-label-secondary,#61666b);font:500 12.5px/1 var(--dsw-font-family,-apple-system,sans-serif);white-space:nowrap;cursor:default;pointer-events:auto;-webkit-app-region:no-drag;app-region:no-drag;transition:background-color var(--rt-t-fast,150ms) var(--rt-ease,cubic-bezier(.22,1,.36,1)),color var(--rt-t-fast,150ms) var(--rt-ease,cubic-bezier(.22,1,.36,1)),transform var(--rt-t-press,90ms) ease-out}
 #ruoyu-chat-tabs-back[data-in-header]{position:static;top:auto;right:auto;z-index:auto}

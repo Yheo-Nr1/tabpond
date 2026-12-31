@@ -3,8 +3,8 @@
 
     python3 build_extension.py   the package for the plugin market and GitHub Releases
 
-The package has a backend (codexhost/backend/) that opens popped-out windows in CodexHost's desktop
-app. It starts processes, so the registry lists it only after a maintainer's manual review.
+The package has a minimal backend (codexhost/backend/index.mjs) that raises CodexHost's main
+window via ctx.windows.showHost when a popped-out tab moves back. It does not use child_process.
 
 Writes to dist/:
   chatgpt-codex-tabs/            unpacked extension; CodexHost can install it as a local folder
@@ -29,6 +29,8 @@ BLOCKED = [('eval', r'\beval\s*\('), ('Function constructor', r'\bnew\s+Function
            ('child_process', r'\bchild_process\b'), ('document.cookie', r'\bdocument\.cookie\b'),
            ('sendBeacon', r'\bsendBeacon\b'), ('new WebSocket', r'\bnew\s+WebSocket\b'),
            ('node: import', r'["\']node:[a-z0-9_/-]+["\']')]
+BACKEND_BLOCKED = [('eval', r'\beval\s*\('), ('Function constructor', r'\bnew\s+Function\b'),
+                   ('child_process', r'\bchild_process\b')]
 PNG = b'\x89PNG\r\n\x1a\n'
 
 def fail(msg):
@@ -62,11 +64,15 @@ for name, code in [('desktop.js', script), ('web/index.mjs', web_script)]:
         if re.search(pattern, code):
             fail(f'{name} matches a pattern the registry blocks: {label}')
 
+backend_script = (EXT / 'backend' / 'index.mjs').read_text()
+for label, pattern in BACKEND_BLOCKED:
+    if re.search(pattern, backend_script):
+        fail(f'backend/index.mjs matches a pattern the registry blocks: {label}')
+
 files = {'manifest.json': (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode(),
          'desktop.js': script.encode(), 'desktop.css': style.encode(),
-         'web/index.mjs': web_script.encode(), 'web/style.css': web_style.encode()}
-for name in ['index.mjs', 'window-helper.js', 'browser-windows.mjs']:
-    files[f'backend/{name}'] = (EXT / 'backend' / name).read_bytes()
+         'web/index.mjs': web_script.encode(), 'web/style.css': web_style.encode(),
+         'backend/index.mjs': backend_script.encode()}
 # Images: the icon lives in codexhost/, screenshots are the README images in assets/.
 images = [(manifest['icon'], EXT / pathlib.Path(manifest['icon']).name, 'icon')]
 images += [(p, ROOT / p, 'screenshot') for p in manifest.get('screenshots', [])]
@@ -79,7 +85,8 @@ if len(manifest.get('screenshots', [])) > 4: fail('at most 4 screenshots')
 names = [pathlib.PurePosixPath(p).name for p, _, _ in images]
 if len(set(names)) != len(names): fail('image file names must be unique: each is also a Release asset')
 for name, limit in [('desktop.js', 'desktop.js'), ('desktop.css', 'desktop.css'),
-                    ('web/index.mjs', 'desktop.js'), ('web/style.css', 'desktop.css')]:
+                    ('web/index.mjs', 'desktop.js'), ('web/style.css', 'desktop.css'),
+                    ('backend/index.mjs', 'desktop.js')]:
     if len(files[name]) > LIMITS[limit]: fail(f'{name} is over {LIMITS[limit] // KIB} KiB')
 
 for old in [DIST / ext_id, DIST / 'release', DIST / 'local']: shutil.rmtree(old, ignore_errors=True)
