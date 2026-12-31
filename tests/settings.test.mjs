@@ -1296,12 +1296,68 @@ test('Multi-window collapsed projects: merge-on-save preserves other window fold
   }
 });
 
+for (const host of ['injector', 'ext', 'web']) {
+  test(`Settings panel (${host}): author links open outside, stay untranslated and take part in Tab order`, () => {
+    const env = createStrictEnv({ host, initialStore: { 'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 't1', title: 'T1' }]) } });
+    const dispose = env.start();
+    try {
+      const panel = env.doc.querySelector('#ruoyu-chat-tabs-prefs');
+      const settingsBtn = env.doc.querySelector('.rt-settings');
+      settingsBtn.click();
+      const box = panel.querySelector('.rt-author'), links = panel.querySelectorAll('.rt-author-link');
+      assert.ok(panel.children.at(-1) === box);
+      assert.equal(box.getAttribute('role'), 'group');
+      eq(links.map(a => a.getAttribute('href')), ['https://github.com/yuanruoyu515', 'https://www.threads.com/@emotionalsupportoaster']);
+      for (const a of links) {
+        assert.equal(a.getAttribute('target'), '_blank');
+        assert.match(a.getAttribute('rel'), /\bnoopener\b/);
+        assert.match(a.innerHTML, /^<svg[^>]*aria-hidden="true"/);
+      }
+      // Names stay as written in every language; the accessible name adds the site and is translated.
+      const lang = panel.querySelector('#rt-pref-language'), names = new Set();
+      const codes = Object.keys(m.STRINGS);
+      assert.equal(codes.length, 19);
+      for (const code of codes) {
+        lang.value = code;
+        lang.dispatchEvent({ type: 'change', bubbles: true });
+        eq(links.map(a => a.querySelector('.rt-author-name').textContent), ['yuanruoyu515', '路過的鹹酥雞']);
+        const [gh, th] = links.map(a => a.getAttribute('aria-label'));
+        assert.ok(gh.includes('GitHub') && gh.includes('yuanruoyu515') && !/[{}]/.test(gh), code + ' ' + gh);
+        assert.ok(th.includes('Threads') && th.includes('路過的鹹酥雞') && !/[{}]/.test(th), code + ' ' + th);
+        assert.ok(box.getAttribute('aria-label'), code);
+        names.add(gh);
+      }
+      assert.ok(names.size > 15);
+      assert.equal(links[1].querySelector('.rt-author-name').getAttribute('lang'), 'zh-Hant');
+      // Tab: language -> GitHub -> Threads -> wraps to the first control; Shift+Tab goes back.
+      const tab = shiftKey => {
+        assert.equal(env.doc.activeElement.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey, bubbles: true }), false);
+        return env.doc.activeElement;
+      };
+      lang.focus();
+      assert.ok(tab(false) === links[0]);
+      assert.ok(tab(false) === links[1]);
+      assert.equal(tab(false).id, 'rt-pref-groupByProject');
+      assert.ok(tab(true) === links[1]);
+      assert.equal(panel.hidden, false);
+      // Enter on a link is left to the browser; Escape closes the panel and returns focus.
+      assert.equal(links[1].dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true }), true);
+      assert.equal(links[1].dispatchEvent({ type: 'click', bubbles: true }), true);
+      links[1].dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+      assert.equal(panel.hidden, true);
+      assert.ok(env.doc.activeElement === settingsBtn);
+    } finally {
+      dispose();
+    }
+  });
+}
+
 test('CSS covers settings panel, project groups, and web media queries for reduced-transparency & contrast', () => {
   const css = readFileSync(new URL('src/tabs.css', root), 'utf8');
   const webCss = readFileSync(new URL('src/tabs-web.css', root), 'utf8');
   for (const sel of [
     '#ruoyu-chat-tabs-prefs', '--rt-prefs-bg', '--rt-prefs-blur', '.rt-settings', '.rt-actions',
-    '.rt-prefs-group', '.rt-prefs-row', '.rt-switch', '.rt-select', '.rt-proj-group', '.rt-proj-head',
+    '.rt-prefs-group', '.rt-prefs-row', '.rt-author', '.rt-author-link', '.rt-switch', '.rt-select', '.rt-proj-group', '.rt-proj-head',
     '.rt-proj-meta', 'prefers-reduced-motion:reduce', 'prefers-reduced-transparency:reduce', 'prefers-contrast:more',
   ]) {
     assert.ok(css.includes(sel), `tabs.css missing ${sel}`);
