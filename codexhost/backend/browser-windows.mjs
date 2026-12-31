@@ -16,13 +16,29 @@ import path from 'node:path';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function findBrowser(env = process.env) {
-  const roots = [env['ProgramFiles(x86)'], env.ProgramFiles, env.LOCALAPPDATA].filter(Boolean);
+export function findBrowser(env = process.env, exists = existsSync) {
+  // CodexHost's backend worker strips ProgramFiles and ProgramFiles(x86) from its env allowlist,
+  // keeping SystemRoot / LOCALAPPDATA / PATH. Derive standard Program Files roots as fallback so
+  // legacy pre-Electron Windows shells still locate system-wide Edge or Chrome installs.
+  const rootMatch = typeof env.SystemRoot === 'string' && env.SystemRoot.match(/^([A-Za-z]:)[\\/]/);
+  const drive = rootMatch ? rootMatch[1] + '\\'
+    : typeof env.SystemDrive === 'string' && /^[A-Za-z]:/.test(env.SystemDrive) ? env.SystemDrive.slice(0, 2) + '\\'
+    : 'C:\\';
+  const roots = [...new Set([
+    env['ProgramFiles(x86)'],
+    env.ProgramFiles,
+    path.win32.join(drive, 'Program Files (x86)'),
+    path.win32.join(drive, 'Program Files'),
+    env.LOCALAPPDATA,
+  ].filter(Boolean))];
+  const pathDirs = typeof env.PATH === 'string' ? env.PATH.split(';').map((d) => d.trim()).filter(Boolean) : [];
   const candidates = [
     ...roots.map((root) => path.win32.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
+    ...pathDirs.map((dir) => path.win32.join(dir, 'msedge.exe')),
     ...roots.map((root) => path.win32.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+    ...pathDirs.map((dir) => path.win32.join(dir, 'chrome.exe')),
   ];
-  return candidates.find((file) => existsSync(file)) ?? null;
+  return candidates.find((file) => exists(file)) ?? null;
 }
 
 export function createBrowserWindows({ browser, profile }) {

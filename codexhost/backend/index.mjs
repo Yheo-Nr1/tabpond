@@ -1,13 +1,16 @@
-// Backend of the Codex Tabs extension. It starts processes (osascript, or Edge / Chrome on Windows), so
-// the extension registry lists the package only after a maintainer's manual review.
+// Backend of the Codex Tabs extension. It starts processes (osascript, or Edge / Chrome on Windows)
+// as a fallback for older CodexHost desktop shells that do not expose native session windows
+// (window.__codexhostWindows.openSession), so the extension registry lists the package only after
+// a maintainer's manual review.
 //
-// CodexHost's desktop shell does not let a page open a second window, so a tab popped out there is
-// shown in a window this backend opens.
-// macOS: a native window from window-helper.js, run with the system's osascript. One helper holds
-// every popped-out window; it starts with the first one and quits with the last, so nothing runs
-// while no tab is popped out. It belongs to this process group, which CodexHost ends when the
-// extension stops.
-// Windows: an Edge (or Chrome) app window with its own profile; see browser-windows.mjs.
+// Newer Electron CodexHost desktop shells (macOS and Windows) open popped-out tabs natively in
+// the page via window.__codexhostWindows.openSession and only call windows/return with native:true
+// (best-effort) so this backend can raise the main window via ctx.windows.showHost.
+// Legacy macOS shell: a native window from window-helper.js, run with the system's osascript. One
+// helper holds every popped-out window; it starts with the first one and quits with the last, so
+// nothing runs while no tab is popped out. It belongs to this process group, which CodexHost ends
+// when the extension stops.
+// Legacy Windows shell: an Edge (or Chrome) app window with its own profile; see browser-windows.mjs.
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -67,12 +70,25 @@ export function activate(ctx) {
     return { ok: true };
   });
 
-  // "Move back to main window": bring CodexHost's main window forward, then close the popped-out
-  // window. The page can't close it itself: browsers only let script close windows script opened.
-  // On Windows the main window takes focus itself when it gets the tab back.
+  // "Move back to main window":
+  // - Native Electron session windows pass { native: true, origin, threadId }: raise the local main
+  //   window via ctx.windows.showHost with an in-page session route (no reload), then the caller
+  //   closes itself with window.close(). Remote Host-Switched sessions skip showHost so the main
+  //   window is not bounced back to the home host.
+  // - Legacy desktop shells: bring CodexHost's main window forward and close the helper/browser
+  //   window (WebKit only lets script close windows script opened).
   ctx.handle('windows/return', async (params) => {
     const threadId = params?.threadId;
     if (typeof threadId !== 'string' || !THREAD.test(threadId)) return { ok: false };
+    if (params?.native === true) {
+      if (typeof ctx.windows?.showHost === 'function' && typeof params?.origin === 'string') {
+        const url = await signIn().catch(() => null);
+        if (url && params.origin === url.origin) {
+          await ctx.windows.showHost('/?session=' + encodeURIComponent(threadId)).catch(() => null);
+        }
+      }
+      return { ok: true, closed: false };
+    }
     if (browserWindows) return { ok: await browserWindows.close(threadId) };
     if (!helper) return { ok: false };
     helper.stdin.write(JSON.stringify({ op: 'activate', bundle: 'com.codexhost.shell' }) + '\n');
