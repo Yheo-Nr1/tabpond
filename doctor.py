@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check every piece the tab bar needs and print one line per check.
+"""Check every piece TabPond needs and print one line per check.
 
 Exit code 0 means the tab bar is live in at least one window. Safe to run any time; changes nothing.
 """

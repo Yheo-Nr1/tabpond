@@ -1,4 +1,4 @@
-// Backend of the Codex Tabs extension. It starts processes (osascript, or Edge / Chrome on Windows)
+// Backend of the TabPond extension. It starts processes (osascript, or Edge / Chrome on Windows)
 // as a fallback for older CodexHost desktop shells that do not expose native session windows
 // (window.__codexhostWindows.openSession), so the extension registry lists the package only after
 // a maintainer's manual review.

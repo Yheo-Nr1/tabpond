@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the tab-bar injector as a per-user LaunchAgent.
+"""Install the TabPond tab-bar injector as a per-user LaunchAgent.
 
     python3 install.py               # with CodexHost: CodexHost opens the debug port
     python3 install.py --standalone  # without CodexHost: the injector reopens the app with the port

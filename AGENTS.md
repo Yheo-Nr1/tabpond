@@ -1,15 +1,15 @@
-# AGENTS.md: setting up chatgpt-codex-tabs
+# AGENTS.md: setting up TabPond
 
 For coding agents (Claude Code, Codex, Cursor and the like) installing this on a user's Mac. Human docs: [README.md](README.md), [README.zh-CN.md](README.zh-CN.md).
 
-The project adds a tab bar to the Codex desktop app by injecting `src/renderer.js` into the running app over a local DevTools port. A per-user LaunchAgent does the injecting. Nothing in `/Applications` is modified.
+TabPond (鸭塘标签, formerly Codex Tabs) is built primarily as a plugin for CodexHost (its desktop app and Web UI), where new features land first; the Codex desktop app stays supported and updated too. For the Codex desktop app without the extension, a per-user LaunchAgent injects `src/renderer.js` into the running app over a local DevTools port. Nothing in `/Applications` is modified.
 
 There are two install modes. They share files and the LaunchAgent label, so re-running `install.py` with or without the flag switches between them:
 
 - **With CodexHost** (`python3 install.py`): CodexHost opens the debug port; the injector only injects. Tabs get agent logos.
 - **Standalone** (`python3 install.py --standalone`): no CodexHost needed. When the app process is under 20 s old and has no debug port, the injector quits it (SIGTERM) and reopens it with `open -a <app> --args --remote-debugging-address=127.0.0.1 --remote-debugging-port=<free port>`. Older processes are never touched. If a `codexhost launch` process is running, it yields to CodexHost. A relaunch that still has no port pauses takeover for 10 minutes. Tabs show titles only.
 
-A third way skips the LaunchAgent: the **CodexHost extension** (`codexhost/`, built by `build_extension.py`). CodexHost loads the same `src/renderer.js` and `src/tabs.css` through its desktop extension API. The user installs it from CodexHost's plugin market (Settings → Plugins, **Codex Tabs**) or imports `chatgpt-codex-tabs.zip` from the latest GitHub Release (or `dist/release/` after a build). If the LaunchAgent is also installed, the injector sees `window.__ruoyuTabs.host === 'codexhost'` and leaves the bar alone.
+A third way skips the LaunchAgent: the **CodexHost extension** (`codexhost/`, built by `build_extension.py`). CodexHost loads the same `src/renderer.js` and `src/tabs.css` through its desktop extension API. The user installs it from CodexHost's plugin market (Plugins / Settings → Plugins, **TabPond** / **鸭塘标签**) or imports `chatgpt-codex-tabs.zip` from the latest GitHub Release (or `dist/release/` after a build). If the LaunchAgent is also installed, the injector sees `window.__ruoyuTabs.host === 'codexhost'` and leaves the bar alone.
 
 The same extension has a `web` entry for CodexHost's own UI (CH Web in a browser, and the CodexHost desktop app that wraps it). There tabs can be popped out into their own window. Browsers use `window.open`. Newer Electron builds of the CodexHost desktop app (macOS and Windows) open session windows natively through `window.__codexhostWindows.openSession`. Older pre-Electron builds fall back to the extension's backend (`codexhost/backend/`), which still starts processes (`osascript` on macOS, Edge or Chrome on Windows), so the registry keeps listing each release only after a maintainer's manual review until that fallback is retired.
 
@@ -44,8 +44,8 @@ Tested: macOS 27.0.1, ChatGPT.app 26.1027.51404 and 26.1029.61003, CodexHost 0.1
 ## 2. Install
 
 ```bash
-git clone https://github.com/yuanruoyu515/chatgpt-codex-tabs.git
-cd chatgpt-codex-tabs
+git clone https://github.com/yuanruoyu515/tabpond.git
+cd tabpond
 python3 install.py                # with CodexHost
 python3 install.py --standalone   # without CodexHost
 ```
@@ -159,6 +159,15 @@ Only for the repository owner, and only when asked. Publishing a release is publ
 4. The package has a `backend` that uses `child_process` (osascript on macOS, Edge or Chrome on Windows), so the registry does not merge it automatically. The owner asks for a manual review through https://github.com/BytePioneer-AI/codexhost-extensions-registry/issues/new?template=manual-review.yml ; a maintainer sets `allowChildProcess` in `sources/chatgpt-codex-tabs.json`. Until then the market keeps the last approved release.
 
 ## Reference
+
+### Preserved legacy identifiers
+
+The project was renamed from **Codex Tabs** (`chatgpt-codex-tabs`) to **TabPond** (`tabpond`), but these technical identifiers intentionally keep their old names and must not be changed:
+
+- **Extension id (`chatgpt-codex-tabs`), registry source (`sources/chatgpt-codex-tabs.json`), Release assets (`chatgpt-codex-tabs.zip`, `chatgpt-codex-tabs-standalone.tar.gz`), and `dist/chatgpt-codex-tabs/`**: CodexHost tracks installed extensions and updates by `id`, stores backend data under `host-extension-data/<id>` and `api.storage` under `<id>`, and the registry pins `"asset": "chatgpt-codex-tabs.zip"` with `allowChildProcess: true`. Changing them would strand existing users without updates, break `releases/latest/download/` links, and require a fresh registry manual review.
+- **Host marks (`data-cx-chatgpt-codex-tabs-*` and `data-cx-ext-chatgpt-codex-tabs-*`)**: generated by CodexHost from the extension `id`; `src/tabs.css`, `src/tabs-web.css`, and `MARK` in `src/renderer.js` must match them.
+- **LaunchAgent label (`com.ruoyu.chatgpt-tabs.inject`) and install directory (`~/Library/Application Support/chatgpt-tabs-inject/`)**: kept so re-running `install.py` replaces the existing agent cleanly instead of leaving two injectors running side by side.
+- **Storage keys (`ruoyu-horizontal-tabs:v1*`), DOM ids (`#ruoyu-chat-tabs*`), page globals (`window.__ruoyuTabs*`), and pop-out flag (`cxTabsWindow`)**: kept so upgrades preserve saved tabs, preferences, project group states, and injector/extension handoff.
 
 | Item | Value |
 |---|---|

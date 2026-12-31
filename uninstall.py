@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove the injector LaunchAgent. Keeps files and logs; already-open tab bars vanish on next reload."""
+"""Remove the TabPond injector LaunchAgent. Keeps files and logs; already-open tab bars vanish on next reload."""
 import os, pathlib, subprocess
 
 LABEL = 'com.ruoyu.chatgpt-tabs.inject'

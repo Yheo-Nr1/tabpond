@@ -1,4 +1,4 @@
-/* Codex Tabs in CodexHost Web. Loaded after tabs.css: the bar is a row of the conversation column, and colors come from the Web UI's own tokens. */
+/* TabPond in CodexHost Web. Loaded after tabs.css: the bar is a row of the conversation column, and colors come from the Web UI's own tokens. */
 #ruoyu-chat-tabs,#ruoyu-chat-tabs-menu,#ruoyu-chat-tabs-ghost,#ruoyu-chat-tabs-prefs,#ruoyu-chat-tabs-notice{--rt-fg:var(--dsw-alias-label-primary,#0f1115);--rt-muted:var(--dsw-alias-label-secondary,#61666b);--rt-hover:var(--dsw-alias-interactive-bg-hover,#2631480f);--rt-line:var(--dsw-alias-border-l2,#0000001a);--rt-ring:var(--dsw-alias-link,#4176e6);--rt-bg:var(--dsw-alias-bg-base,Canvas);--rt-solid:light-dark(#fff,#1e1e1e);--rt-solid-bg:linear-gradient(var(--rt-bg),var(--rt-bg)) var(--rt-solid);--rt-label2:var(--rt-muted)}
 .rt-web-slot{flex:none;position:relative;z-index:1;min-width:0}
 /* While the island is open it paints over the conversation and its floating summary; the app's menus and dialogs sit above in their own layers. */

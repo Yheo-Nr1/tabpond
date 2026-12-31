@@ -4,7 +4,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Codex Tabs banner</title>
+<title>TabPond banner</title>
 <style>
   @font-face { font-family: "CG"; src: url("/fonts/Century%20Gothic.ttf"); }
   @font-face { font-family: "CG"; font-weight: 700; src: url("/fonts/Century%20Gothic%20Bold.ttf"); }
@@ -33,7 +33,7 @@
 <body>
   <div class="copy">
     <div class="eyebrow"><i></i><span data-t="eyebrow"></span></div>
-    <h1>ChatGPT Codex Tabs</h1>
+    <h1>TabPond</h1>
     <p class="en" data-t="en"></p>
     <p class="zh" data-t="zh"></p>
   </div>
@@ -42,9 +42,9 @@
   <img class="duck" data-duck alt="">
 <script>
   const T = {
-    eyebrow: "Codex desktop app · CodexHost · v1.13",
-    en: "Browser-style tabs for Codex. Subthreads wait under their parent tab until you open them.",
-    zh: "给 Codex 加一排浏览器式标签。子对话收在父标签下，用时再展开。",
+    eyebrow: "鸭塘标签 · CodexHost · Codex desktop app · v1.13",
+    en: "Browser-style tabs for CodexHost & Codex. Subthreads wait under their parent tab.",
+    zh: "给 CodexHost 和 Codex 加浏览器式标签，子对话收在父标签下。",
   };
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
   const dark = new URLSearchParams(location.search).get("theme") === "dark";

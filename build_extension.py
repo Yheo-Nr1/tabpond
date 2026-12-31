@@ -47,12 +47,12 @@ if manifest.get('backend') != {'apiVersion': 1, 'entry': 'backend/index.mjs'}:
 renderer = (ROOT / 'src/renderer.js').read_text().strip()
 if not renderer.rstrip().endswith('})'):
     fail('src/renderer.js must stay a single function expression')
-script = (f'/* Codex Tabs {version} for CodexHost. Built by build_extension.py from src/renderer.js '
+script = (f'/* TabPond {version} for CodexHost. Built by build_extension.py from src/renderer.js '
           f'and codexhost/activate.js; edit those instead. */\n'
           f'const installTabs = {renderer};\n'
           + (EXT / 'activate.js').read_text())
 style = (ROOT / 'src/tabs.css').read_text()
-web_script = (f'/* Codex Tabs {version} for CodexHost Web. Built by build_extension.py from src/renderer.js '
+web_script = (f'/* TabPond {version} for CodexHost Web. Built by build_extension.py from src/renderer.js '
               f'and codexhost/web.mjs; edit those instead. */\n'
               f'const installTabs = {renderer};\n'
               + (EXT / 'web.mjs').read_text())
