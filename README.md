@@ -106,6 +106,7 @@ Click the count again to close the island. It also leaves when its parent leaves
 - <kbd>⌘1</kbd>–<kbd>⌘9</kbd> count main tabs only, so opening an island never shifts them.
 - Closing a subthread tab sends it back to the stack. Closing the parent closes the whole group.
 - Drag a subthread inside the island to reorder it; the order is saved. Drag the parent and the island follows it.
+- Drag a subthread up into the main row to keep it there as a tab of its own, or right-click it and choose **Move to main row**. **Move back under parent thread** undoes it, and so does closing the tab. CodexHost still lists it under its parent.
 - <kbd>↓</kbd> and <kbd>↑</kbd> move focus between the parent tab and the island.
 
 The Codex desktop app doesn't tell the bar which thread is whose parent, so there every thread gets an ordinary tab.
