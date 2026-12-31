@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inject renderer.js and tabs.css into the running ChatGPT/Codex app. Never modifies the app bundle.
+"""Inject TabPond (renderer.js and tabs.css) into the running ChatGPT/Codex app. Never modifies the app bundle.
 
 Needs the app to run with a local-only DevTools port. Two modes:
   default       CodexHost opens the port when it takes over the app; this script only injects.

@@ -1,4 +1,4 @@
-// Minimal backend of the Codex Tabs extension (spawns no external processes).
+// Minimal backend of the TabPond extension (spawns no external processes).
 //
 // CodexHost's Electron desktop shell opens popped-out tabs natively in the page via
 // window.__codexhostWindows.openSession, and session windows close themselves with window.close().

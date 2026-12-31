@@ -1,10 +1,10 @@
 <a href="https://github.com/BytePioneer-AI/codex-host"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-  <img alt="ChatGPT Codex Tabs: the project name and tagline beside a screenshot of the tab bar with its subthread island open and the list of unopened subthreads, the Codex Tabs duck, and a works-with-CodexHost badge (links to CodexHost)" src="assets/banner-light.png">
+  <img alt="TabPond: the project name and tagline beside a screenshot of the tab bar with its subthread island open and the list of unopened subthreads, the TabPond duck, and a works-with-CodexHost badge (links to CodexHost)" src="assets/banner-light.png">
 </picture></a>
 
 <p align="center">
-  <a href="https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yuanruoyu515/chatgpt-codex-tabs?style=flat-square&label=release&labelColor=24292F&color=1F6FEB"></a>
+  <a href="https://github.com/yuanruoyu515/tabpond/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yuanruoyu515/tabpond?style=flat-square&label=release&labelColor=24292F&color=1F6FEB"></a>
   <img alt="macOS" src="https://img.shields.io/badge/macOS-only-1F6FEB?style=flat-square&logo=apple&logoColor=white&labelColor=24292F">
   <a href="#as-a-codexhost-plugin"><img alt="CodexHost plugin" src="https://img.shields.io/badge/CodexHost-plugin-1F6FEB?style=flat-square&labelColor=24292F"></a>
   <img alt="Python 3, standard library only" src="https://img.shields.io/badge/Python_3-stdlib_only-1F6FEB?style=flat-square&logo=python&logoColor=white&labelColor=24292F">
@@ -22,14 +22,14 @@
 
 <br>
 
-Codex keeps every thread in the sidebar. With four or five going at once, I kept scrolling that sidebar to find the one I had open a minute ago. So this adds a row of tabs above the chat, like a browser, with each thread's agent logo on its tab: Codex, Claude Code, DeepSeek, WorkBuddy and the rest.
+**TabPond** (formerly Codex Tabs) adds a row of browser-style tabs above the chat, with each thread's agent logo on its tab: Codex, Claude Code, DeepSeek, WorkBuddy and the rest.
 
-It runs in three places: the Codex desktop app, CodexHost's Web UI in a browser, and the CodexHost desktop app. Nothing in `/Applications` is modified.
+With four or five threads going at once, I kept scrolling the sidebar to find the one I had open a minute ago. TabPond is built primarily as a plugin for [CodexHost](https://github.com/BytePioneer-AI/codex-host) (its desktop app and Web UI), where new features land first. The Codex desktop app stays supported and updated too. Nothing in `/Applications` is modified.
 
 > [!NOTE]
 > **New in 1.13: subthreads moved into an island.** In CodexHost, a thread's delegations and handoffs used to take up a second row of tabs. Now they live in a small glass island that hangs under their parent tab and floats over the conversation, so the bar stays one row tall and the chat below doesn't move. Subthreads you haven't opened wait in a stack of agent logos at the island's left end. The island stays shut until you click the count on the parent tab. [More below](#subthreads).
 >
-> Dragging was rewritten too: a dropped tab settles without overshooting, a project group moves as one block, and if you grab a tab again before the others finish sliding, they carry on from where they are. In CodexHost Web, right-clicking a project group now offers **New chat in this project**. Every [release](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest) carries a ready-made plugin zip and a standalone package.
+> Dragging was rewritten too: a dropped tab settles without overshooting, a project group moves as one block, and if you grab a tab again before the others finish sliding, they carry on from where they are. In CodexHost Web, right-clicking a project group now offers **New chat in this project**. Every [release](https://github.com/yuanruoyu515/tabpond/releases/latest) carries a ready-made plugin zip and a standalone package.
 
 <p align="center">
   <picture>
@@ -179,8 +179,8 @@ On CodexHost's phone remote (mobile browsers, the PWA, the Android app, and the 
     <th width="33%"><img src="assets/icons/lightning.svg" width="22" height="22"><br>I don't use CodexHost</th>
   </tr>
   <tr>
-    <td valign="top"><sub>Install <b>Codex Tabs</b> from CodexHost's plugin market. Works in Codex, CodexHost's Web UI and the CodexHost desktop app.</sub><br><br><a href="#as-a-codexhost-plugin">Plugin market ↓</a></td>
-    <td valign="top"><sub>Download <a href="https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest/download/chatgpt-codex-tabs.zip"><code>chatgpt-codex-tabs.zip</code></a> and import it in CodexHost.</sub><br><br><a href="#as-a-codexhost-plugin">Import the zip ↓</a></td>
+    <td valign="top"><sub>Install <b>TabPond</b> from CodexHost's plugin market. Works in CodexHost's desktop app and Web UI, and in the Codex desktop app.</sub><br><br><a href="#as-a-codexhost-plugin">Plugin market ↓</a></td>
+    <td valign="top"><sub>Download <a href="https://github.com/yuanruoyu515/tabpond/releases/latest/download/chatgpt-codex-tabs.zip"><code>chatgpt-codex-tabs.zip</code></a> and import it in CodexHost.</sub><br><br><a href="#as-a-codexhost-plugin">Import the zip ↓</a></td>
     <td valign="top"><sub>A background script adds the bar to the Codex desktop app on its own.</sub><br><br><a href="#install-without-codexhost">Standalone install ↓</a></td>
   </tr>
 </table>
@@ -189,7 +189,7 @@ On CodexHost's phone remote (mobile browsers, the PWA, the Android app, and the 
 > **Let your AI agent do it.** [AGENTS.md](AGENTS.md) is written for coding agents: preconditions, exact commands, how to verify, and what not to touch. Paste this into Claude Code, Codex or any agent that can run shell commands:
 >
 > ```text
-> Set up https://github.com/yuanruoyu515/chatgpt-codex-tabs on this Mac. Follow AGENTS.md in that repo and stop to ask me before restarting my desktop app.
+> Set up https://github.com/yuanruoyu515/tabpond on this Mac. Follow AGENTS.md in that repo and stop to ask me before restarting my desktop app.
 > ```
 
 ### Before you start
@@ -205,8 +205,8 @@ On CodexHost's phone remote (mobile browsers, the PWA, the Android app, and the 
 
 ### <img src="assets/icons/number-circle-one.svg" width="20" height="20" align="top"> As a CodexHost plugin
 
-1. **From the plugin market:** open the plugin center (Settings → Plugins in the Codex desktop app, **Plugins** in CodexHost's Web UI and desktop app), search for **Codex Tabs** and install it.
-2. **Or from a release:** download [`chatgpt-codex-tabs.zip`](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest/download/chatgpt-codex-tabs.zip), then in the plugin center choose **Import plugin** and pick the zip.
+1. **From the plugin market:** open the plugin center (**Plugins** in CodexHost's desktop app and Web UI, or Settings → Plugins in the Codex desktop app), search for **TabPond** and install it.
+2. **Or from a release:** download [`chatgpt-codex-tabs.zip`](https://github.com/yuanruoyu515/tabpond/releases/latest/download/chatgpt-codex-tabs.zip), then in the plugin center choose **Import plugin** and pick the zip.
 
 That's it. Turning the plugin off removes the bar straight away. In the Codex desktop app, CodexHost has to start the app for the bar to appear; to make opening from the Dock work too, add [codexhost-auto-launch](#opening-from-the-dock-with-codexhost).
 
@@ -224,10 +224,10 @@ In a browser, a popped-out tab opens as a popup window (if your browser blocks p
 
 ### <img src="assets/icons/number-circle-two.svg" width="20" height="20" align="top"> Without CodexHost (standalone)
 
-Download [`chatgpt-codex-tabs-standalone.tar.gz`](https://github.com/yuanruoyu515/chatgpt-codex-tabs/releases/latest/download/chatgpt-codex-tabs-standalone.tar.gz) and double-click it, or clone the repository. Then in Terminal:
+Download [`chatgpt-codex-tabs-standalone.tar.gz`](https://github.com/yuanruoyu515/tabpond/releases/latest/download/chatgpt-codex-tabs-standalone.tar.gz) and double-click it, or clone the repository. Then in Terminal:
 
 ```bash
-cd ~/Downloads/chatgpt-codex-tabs     # or the folder you cloned
+cd ~/Downloads/chatgpt-codex-tabs     # or cd tabpond if you cloned the repo
 python3 install.py --standalone
 python3 doctor.py
 ```
@@ -283,7 +283,7 @@ If you installed the older helper from [codex-host#702](https://github.com/ByteP
 
 ## <img src="assets/icons/stethoscope.svg" width="22" height="22" align="top"> Troubleshooting
 
-**Plugin:** no bar in CodexHost? Check that **Codex Tabs** is switched on in the plugin center. In the Codex desktop app, the app must have been started by CodexHost.
+**Plugin:** no bar in CodexHost? Check that **TabPond** is switched on in the plugin center. In the Codex desktop app, the app must have been started by CodexHost.
 
 **Standalone script:** run `python3 doctor.py` and look at the first `[!!]` line.
 
@@ -293,11 +293,11 @@ If you installed the older helper from [codex-host#702](https://github.com/ByteP
 | `CodexHost` | You picked the CodexHost install but CodexHost isn't there | Install CodexHost, or switch: `python3 install.py --standalone` |
 | `Injector LaunchAgent` | The background script isn't running | Run `python3 install.py` again (add `--standalone` if that's your install) |
 | `App started with a debug port` | The app is closed, or was opened without the port | CodexHost: quit and start it through CodexHost, or install [codexhost-auto-launch](https://github.com/yuanruoyu515/codexhost-auto-launch). Standalone: quit and open it again |
-| `Tab bar injected` | The port is there but the bar isn't yet | Wait 5 seconds and run `doctor.py` again. Still failing? The app may have changed; [open an issue](https://github.com/yuanruoyu515/chatgpt-codex-tabs/issues) with the `inject.log` lines `doctor.py` prints |
+| `Tab bar injected` | The port is there but the bar isn't yet | Wait 5 seconds and run `doctor.py` again. Still failing? The app may have changed; [open an issue](https://github.com/yuanruoyu515/tabpond/issues) with the `inject.log` lines `doctor.py` prints |
 
 ## <img src="assets/icons/trash.svg" width="22" height="22" align="top"> Uninstall
 
-**Plugin:** remove **Codex Tabs** in CodexHost's plugin center.
+**Plugin:** remove **TabPond** in CodexHost's plugin center.
 
 **Standalone script:**
 
