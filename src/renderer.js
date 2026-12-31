@@ -39,15 +39,30 @@
     langWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     const onStorage = e => { if (e.key === prefsKey) { prefs = parsePrefs(e.newValue); if (localize()) setLabel(); } };
     window.addEventListener('storage', onStorage);
+    let closeGuard = 0;
     back.addEventListener('click', async () => {
       const session = web.session.getActive(); if (!session || session.isBlank) return;
       back.disabled = true;
       try { await web.storage.set({ [RETURN_KEY]: { id: session.id, title: session.title || '', at: Date.now() } }); }
       catch { back.disabled = false; return; }
-      // A window from CodexHost's desktop app is closed by the extension's backend, which also brings
-      // the main window forward. A browser popup closes itself.
-      const r = await web.backend.invoke('windows/return', { threadId: session.id }).catch(() => null);
-      if (!r?.ok) window.close();
+      const nativeShell = typeof window.__codexhostWindows?.openSession === 'function';
+      if (nativeShell) {
+        // Electron desktop shell: ask the backend (best-effort) to raise the main window, then close this window.
+        await Promise.race([
+          web.backend.invoke('windows/return', { native: true, origin: location.origin, threadId: session.id }).catch(() => null),
+          new Promise(resolve => setTimeout(resolve, 500)),
+        ]);
+        window.close();
+      } else if (window.__CODEXHOST_DESKTOP_SHELL__ === true) {
+        // Legacy desktop shell: the backend closes the helper/browser window and brings the main window forward.
+        const r = await web.backend.invoke('windows/return', { threadId: session.id }).catch(() => null);
+        if (!r?.ok) window.close();
+      } else {
+        // Browser popup: close directly without activating any desktop shell backend.
+        window.close();
+      }
+      clearTimeout(closeGuard);
+      closeGuard = setTimeout(() => { if (!disposed) back.disabled = false; }, 1000);
     });
     // The button sits in the conversation header's trailing controls, so it never covers the
     // header's own icons (the right sidebar toggle in the corner seat). In a thread's header it goes
@@ -92,7 +107,7 @@
     const dispose = () => {
       if (disposed) return;
       disposed = true;
-      clearTimeout(reveal); domWatch.disconnect(); langWatch.disconnect(); window.removeEventListener('storage', onStorage);
+      clearTimeout(reveal); clearTimeout(closeGuard); domWatch.disconnect(); langWatch.disconnect(); window.removeEventListener('storage', onStorage);
       try { slot?.dispose(); } catch {}
       back.remove(); slot = null;
       web.signal.removeEventListener('abort', dispose);
@@ -161,27 +176,27 @@
   // its settings. Languages without a table here fall back to English.
   // Keys: bar, add, closeTip, closeLabel, untitled, close, closeOthers, closeRight, options, noRow, newWindow, moveBack,
   // archivedTitle, deletedTitle, archivedNote, deletedNote, unarchive, unarchiveFailed, groupOptions, groupDeleted,
-  // closeAll, closeGroup, subsShow, subsHide, subOf, stash (then the settings and project strings). {n} and {t} are filled in by fmt().
+  // closeAll, closeGroup, subsShow, subsHide, subOf, stash, toMain, toParent (then the settings and project strings). {n} and {t} are filled in by fmt().
   const STRINGS = {
-    en: ['Open threads', 'New chat', 'Close tab (the thread is kept)', 'Close tab: ', 'Untitled thread', 'Close tab', 'Close other tabs', 'Close tabs to the right', 'Thread options…', 'Not in the sidebar', 'Open in new window', 'Move back to main window', 'This thread was archived', 'This thread was deleted', 'Archived threads stay out of the sidebar. Unarchive it to pick up where you left off.', 'It can’t be opened anymore. You can close this tab.', 'Unarchive and open', 'Couldn’t unarchive it. Try again.', 'Group chat options…', 'This group chat was deleted', 'Close all tabs', 'Close tab and its subthreads', 'Show subthreads ({n})', 'Hide subthreads ({n})', 'Subthread of {t}', 'Not opened yet ({n})', 'Tab bar settings', 'Group by project', 'Agent icons', '⌘1–⌘9 shortcuts', 'Drag off to pop out', 'Language', 'Follow app', 'Expand {t} ({n})', 'Collapse {t} ({n})', 'Group color', 'Expand group', 'Collapse group', 'Close group', 'Grey', 'Blue', 'Red', 'Yellow', 'Green', 'Pink', 'Purple', 'Cyan', 'Orange', 'New chat in this project'],
-    'zh-CN': ['打开的对话', '新建对话', '关闭标签（不会删除对话）', '关闭标签：', '未命名对话', '关闭标签', '关闭其他标签', '关闭右侧标签', '对话选项…', '侧栏里没有这个对话', '在新窗口中打开', '放回主窗口', '这个对话已归档', '这个对话已被删除', '归档的对话不会出现在侧栏里。取消归档就能接着聊。', '它已经打不开了，可以关掉这个标签。', '取消归档并打开', '取消归档没成功，再试一次。', '群聊选项…', '这个群聊已被删除', '关闭所有标签', '关闭标签及其子对话', '展开子对话（{n}）', '收起子对话（{n}）', '{t} 的子对话', '还没打开（{n}）', '标签栏设置', '按项目分组', '显示 Agent 图标', '⌘1–⌘9 快捷键', '拖出开新窗口', '语言', '跟随应用', '展开 {t}（{n}）', '收起 {t}（{n}）', '分组颜色', '展开分组', '收起分组', '关闭整组', '灰色', '蓝色', '红色', '黄色', '绿色', '粉色', '紫色', '青色', '橙色', '在此项目中新建对话'],
-    'zh-TW': ['已開啟的對話', '新增對話', '關閉分頁（不會刪除對話）', '關閉分頁：', '未命名對話', '關閉分頁', '關閉其他分頁', '關閉右側分頁', '對話選項…', '側邊欄裡沒有這個對話', '在新視窗中開啟', '放回主視窗', '這個對話已歸檔', '這個對話已被刪除', '歸檔的對話不會出現在側邊欄。取消歸檔就能接著聊。', '它已經打不開了，可以關掉這個分頁。', '取消歸檔並開啟', '取消歸檔沒有成功，請再試一次。', '群聊選項…', '這個群聊已被刪除', '關閉所有分頁', '關閉分頁及其子對話', '展開子對話（{n}）', '收合子對話（{n}）', '{t} 的子對話', '還沒開啟（{n}）', '分頁列設定', '依專案分組', '顯示 Agent 圖示', '⌘1–⌘9 快捷鍵', '拖出開新視窗', '語言', '跟隨應用', '展開 {t}（{n}）', '收合 {t}（{n}）', '分組顏色', '展開分組', '收合分組', '關閉整組', '灰色', '藍色', '紅色', '黃色', '綠色', '粉色', '紫色', '青色', '橙色', '在此專案中新增對話'],
-    ja: ['開いているスレッド', '新しいチャット', 'タブを閉じる（スレッドは削除されません）', 'タブを閉じる：', '無題のスレッド', 'タブを閉じる', '他のタブを閉じる', '右側のタブを閉じる', 'スレッドのオプション…', 'サイドバーにありません', '新しいウインドウで開く', 'メインウインドウに戻す', 'このスレッドはアーカイブされています', 'このスレッドは削除されました', 'アーカイブしたスレッドはサイドバーに表示されません。アーカイブを解除すると続きから再開できます。', 'もう開けません。このタブは閉じてかまいません。', 'アーカイブを解除して開く', 'アーカイブを解除できませんでした。もう一度お試しください。', 'グループチャットのオプション…', 'このグループチャットは削除されました', 'すべてのタブを閉じる', 'タブとサブスレッドを閉じる', 'サブスレッドを表示（{n}）', 'サブスレッドを隠す（{n}）', '{t} のサブスレッド', 'まだ開いていない（{n}）', 'タブバーの設定', 'プロジェクト別にグループ化', 'Agent アイコン', '⌘1–⌘9 ショートカット', 'ドラッグで別ウインドウ', '言語', 'アプリに合わせる', '{t} を展開（{n}）', '{t} を折りたたむ（{n}）', 'グループの色', 'グループを展開', 'グループを折りたたむ', 'グループを閉じる', 'グレー', 'ブルー', 'レッド', 'イエロー', 'グリーン', 'ピンク', 'パープル', 'シアン', 'オレンジ', 'このプロジェクトで新しいチャットを開始'],
-    ko: ['열린 스레드', '새 채팅', '탭 닫기(스레드는 삭제되지 않음)', '탭 닫기: ', '제목 없는 스레드', '탭 닫기', '다른 탭 닫기', '오른쪽 탭 닫기', '스레드 옵션…', '사이드바에 없음', '새 창에서 열기', '메인 창으로 되돌리기', '보관된 스레드입니다', '삭제된 스레드입니다', '보관된 스레드는 사이드바에 표시되지 않습니다. 보관을 해제하면 이어서 대화할 수 있습니다.', '더 이상 열 수 없습니다. 이 탭은 닫아도 됩니다.', '보관 해제 후 열기', '보관을 해제하지 못했습니다. 다시 시도해 주세요.', '그룹 채팅 옵션…', '삭제된 그룹 채팅입니다', '모든 탭 닫기', '탭과 하위 스레드 닫기', '하위 스레드 보기({n})', '하위 스레드 숨기기({n})', '{t}의 하위 스레드', '아직 열지 않음({n})', '탭 막대 설정', '프로젝트별 그룹화', 'Agent 아이콘', '⌘1–⌘9 단축키', '드래그해 새 창 열기', '언어', '앱 언어 따르기', '{t} 펼치기({n})', '{t} 접기({n})', '그룹 색상', '그룹 펼치기', '그룹 접기', '그룹 닫기', '회색', '파란색', '빨간색', '노란색', '초록색', '분홍색', '보라색', '청록색', '주황색', '이 프로젝트에서 새 채팅 시작'],
-    es: ['Conversaciones abiertas', 'Nuevo chat', 'Cerrar pestaña (la conversación no se elimina)', 'Cerrar pestaña: ', 'Conversación sin título', 'Cerrar pestaña', 'Cerrar las demás pestañas', 'Cerrar pestañas a la derecha', 'Opciones de la conversación…', 'No está en la barra lateral', 'Abrir en una ventana nueva', 'Devolver a la ventana principal', 'Esta conversación está archivada', 'Esta conversación se eliminó', 'Las conversaciones archivadas no aparecen en la barra lateral. Desarchívala para seguir donde la dejaste.', 'Ya no se puede abrir. Puedes cerrar esta pestaña.', 'Desarchivar y abrir', 'No se pudo desarchivar. Inténtalo de nuevo.', 'Opciones del chat grupal…', 'Este chat grupal se eliminó', 'Cerrar todas las pestañas', 'Cerrar la pestaña y sus subconversaciones', 'Mostrar subconversaciones ({n})', 'Ocultar subconversaciones ({n})', 'Subconversación de {t}', 'Sin abrir ({n})', 'Ajustes de pestañas', 'Agrupar por proyecto', 'Iconos de agente', 'Atajos ⌘1–⌘9', 'Arrastrar a ventana nueva', 'Idioma', 'Seguir la app', 'Expandir {t} ({n})', 'Contraer {t} ({n})', 'Color del grupo', 'Expandir grupo', 'Contraer grupo', 'Cerrar grupo', 'Gris', 'Azul', 'Rojo', 'Amarillo', 'Verde', 'Rosa', 'Morado', 'Cian', 'Naranja', 'Nuevo chat en este proyecto'],
-    fr: ['Conversations ouvertes', 'Nouveau chat', 'Fermer l’onglet (la conversation est conservée)', 'Fermer l’onglet : ', 'Conversation sans titre', 'Fermer l’onglet', 'Fermer les autres onglets', 'Fermer les onglets à droite', 'Options de la conversation…', 'Absente de la barre latérale', 'Ouvrir dans une nouvelle fenêtre', 'Remettre dans la fenêtre principale', 'Cette conversation est archivée', 'Cette conversation a été supprimée', 'Les conversations archivées n’apparaissent plus dans la barre latérale. Désarchivez-la pour reprendre là où vous en étiez.', 'Elle ne peut plus être ouverte. Vous pouvez fermer cet onglet.', 'Désarchiver et ouvrir', 'Impossible de la désarchiver. Réessayez.', 'Options du chat de groupe…', 'Ce chat de groupe a été supprimé', 'Fermer tous les onglets', 'Fermer l’onglet et ses sous-conversations', 'Afficher les sous-conversations ({n})', 'Masquer les sous-conversations ({n})', 'Sous-conversation de {t}', 'Pas encore ouvertes ({n})', 'Réglages des onglets', 'Grouper par projet', 'Icônes d’agent', 'Raccourcis ⌘1–⌘9', 'Glisser pour détacher', 'Langue', 'Suivre l’app', 'Déplier {t} ({n})', 'Replier {t} ({n})', 'Couleur du groupe', 'Déplier le groupe', 'Replier le groupe', 'Fermer le groupe', 'Gris', 'Bleu', 'Rouge', 'Jaune', 'Vert', 'Rose', 'Violet', 'Cyan', 'Orange', 'Nouveau chat dans ce projet'],
-    de: ['Geöffnete Threads', 'Neuer Chat', 'Tab schließen (Thread bleibt erhalten)', 'Tab schließen: ', 'Unbenannter Thread', 'Tab schließen', 'Andere Tabs schließen', 'Tabs rechts schließen', 'Thread-Optionen…', 'Nicht in der Seitenleiste', 'In neuem Fenster öffnen', 'Zurück ins Hauptfenster', 'Dieser Thread ist archiviert', 'Dieser Thread wurde gelöscht', 'Archivierte Threads erscheinen nicht in der Seitenleiste. Hol ihn aus dem Archiv, um weiterzumachen.', 'Er lässt sich nicht mehr öffnen. Du kannst diesen Tab schließen.', 'Aus dem Archiv holen und öffnen', 'Das hat nicht geklappt. Versuch es noch einmal.', 'Gruppenchat-Optionen…', 'Dieser Gruppenchat wurde gelöscht', 'Alle Tabs schließen', 'Tab und seine Unter-Threads schließen', 'Unter-Threads anzeigen ({n})', 'Unter-Threads ausblenden ({n})', 'Unter-Thread von {t}', 'Noch nicht geöffnet ({n})', 'Tab-Einstellungen', 'Nach Projekt gruppieren', 'Agent-Symbole', '⌘1–⌘9-Kurzbefehle', 'Herausziehen für neues Fenster', 'Sprache', 'App folgen', '{t} einblenden ({n})', '{t} ausblenden ({n})', 'Gruppenfarbe', 'Gruppe einblenden', 'Gruppe ausblenden', 'Gruppe schließen', 'Grau', 'Blau', 'Rot', 'Gelb', 'Grün', 'Pink', 'Lila', 'Cyan', 'Orange', 'Neuer Chat in diesem Projekt'],
-    it: ['Conversazioni aperte', 'Nuova chat', 'Chiudi scheda (la conversazione resta)', 'Chiudi scheda: ', 'Conversazione senza titolo', 'Chiudi scheda', 'Chiudi le altre schede', 'Chiudi le schede a destra', 'Opzioni conversazione…', 'Non presente nella barra laterale', 'Apri in una nuova finestra', 'Riporta nella finestra principale', 'Questa conversazione è archiviata', 'Questa conversazione è stata eliminata', 'Le conversazioni archiviate non compaiono nella barra laterale. Ripristinala per riprendere da dove eri rimasto.', 'Non si può più aprire. Puoi chiudere questa scheda.', 'Ripristina e apri', 'Ripristino non riuscito. Riprova.', 'Opzioni chat di gruppo…', 'Questa chat di gruppo è stata eliminata', 'Chiudi tutte le schede', 'Chiudi la scheda e le sue sottoconversazioni', 'Mostra sottoconversazioni ({n})', 'Nascondi sottoconversazioni ({n})', 'Sottoconversazione di {t}', 'Non ancora aperte ({n})', 'Impostazioni schede', 'Raggruppa per progetto', 'Icone agente', 'Scorciatoie ⌘1–⌘9', 'Trascina in nuova finestra', 'Lingua', 'Segui l’app', 'Espandi {t} ({n})', 'Comprimi {t} ({n})', 'Colore del gruppo', 'Espandi gruppo', 'Comprimi gruppo', 'Chiudi gruppo', 'Grigio', 'Blu', 'Rosso', 'Giallo', 'Verde', 'Rosa', 'Viola', 'Ciano', 'Arancione', 'Nuova chat in questo progetto'],
-    pt: ['Conversas abertas', 'Novo chat', 'Fechar aba (a conversa não é excluída)', 'Fechar aba: ', 'Conversa sem título', 'Fechar aba', 'Fechar outras abas', 'Fechar abas à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir em nova janela', 'Voltar para a janela principal', 'Esta conversa está arquivada', 'Esta conversa foi excluída', 'Conversas arquivadas não aparecem na barra lateral. Desarquive para continuar de onde parou.', 'Ela não pode mais ser aberta. Você pode fechar esta aba.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente de novo.', 'Opções do chat em grupo…', 'Este chat em grupo foi excluído', 'Fechar todas as abas', 'Fechar aba e suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}', 'Ainda não abertas ({n})', 'Configurações das abas', 'Agrupar por projeto', 'Ícones de agente', 'Atalhos ⌘1–⌘9', 'Arrastar para nova janela', 'Idioma', 'Seguir o app', 'Expandir {t} ({n})', 'Recolher {t} ({n})', 'Cor do grupo', 'Expandir grupo', 'Recolher grupo', 'Fechar grupo', 'Cinza', 'Azul', 'Vermelho', 'Amarelo', 'Verde', 'Rosa', 'Roxo', 'Ciano', 'Laranja', 'Novo chat neste projeto'],
-    'pt-PT': ['Conversas abertas', 'Novo chat', 'Fechar separador (a conversa não é eliminada)', 'Fechar separador: ', 'Conversa sem título', 'Fechar separador', 'Fechar os outros separadores', 'Fechar separadores à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir numa nova janela', 'Voltar à janela principal', 'Esta conversa está arquivada', 'Esta conversa foi eliminada', 'As conversas arquivadas não aparecem na barra lateral. Desarquive-a para continuar onde parou.', 'Já não pode ser aberta. Pode fechar este separador.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente novamente.', 'Opções do chat de grupo…', 'Este chat de grupo foi eliminado', 'Fechar todos os separadores', 'Fechar separador e as suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}', 'Ainda não abertas ({n})', 'Definições dos separadores', 'Agrupar por projeto', 'Ícones de agente', 'Atalhos ⌘1–⌘9', 'Arrastar para nova janela', 'Idioma', 'Seguir a app', 'Expandir {t} ({n})', 'Recolher {t} ({n})', 'Cor do grupo', 'Expandir grupo', 'Recolher grupo', 'Fechar grupo', 'Cinzento', 'Azul', 'Vermelho', 'Amarelo', 'Verde', 'Rosa', 'Roxo', 'Ciano', 'Laranja', 'Novo chat neste projeto'],
-    nl: ['Geopende gesprekken', 'Nieuwe chat', 'Tabblad sluiten (gesprek blijft bewaard)', 'Tabblad sluiten: ', 'Naamloos gesprek', 'Tabblad sluiten', 'Andere tabbladen sluiten', 'Tabbladen rechts sluiten', 'Gespreksopties…', 'Niet in de zijbalk', 'Openen in nieuw venster', 'Terug naar hoofdvenster', 'Dit gesprek is gearchiveerd', 'Dit gesprek is verwijderd', 'Gearchiveerde gesprekken staan niet in de zijbalk. Haal het uit het archief om verder te gaan.', 'Het kan niet meer worden geopend. Je kunt dit tabblad sluiten.', 'Uit archief halen en openen', 'Dat lukte niet. Probeer het opnieuw.', 'Groepschatopties…', 'Deze groepschat is verwijderd', 'Alle tabbladen sluiten', 'Tabblad en subgesprekken sluiten', 'Subgesprekken tonen ({n})', 'Subgesprekken verbergen ({n})', 'Subgesprek van {t}', 'Nog niet geopend ({n})', 'Tabbladinstellingen', 'Groeperen op project', 'Agentpictogrammen', '⌘1–⌘9-sneltoetsen', 'Wegslepen naar nieuw venster', 'Taal', 'App volgen', '{t} uitklappen ({n})', '{t} inklappen ({n})', 'Groepskleur', 'Groep uitklappen', 'Groep inklappen', 'Groep sluiten', 'Grijs', 'Blauw', 'Rood', 'Geel', 'Groen', 'Roze', 'Paars', 'Cyaan', 'Oranje', 'Nieuwe chat in dit project'],
-    pl: ['Otwarte wątki', 'Nowy czat', 'Zamknij kartę (wątek pozostaje)', 'Zamknij kartę: ', 'Wątek bez tytułu', 'Zamknij kartę', 'Zamknij pozostałe karty', 'Zamknij karty po prawej', 'Opcje wątku…', 'Brak na pasku bocznym', 'Otwórz w nowym oknie', 'Przenieś do głównego okna', 'Ten wątek jest zarchiwizowany', 'Ten wątek został usunięty', 'Zarchiwizowane wątki nie pojawiają się na pasku bocznym. Przywróć go z archiwum, aby kontynuować.', 'Nie można go już otworzyć. Możesz zamknąć tę kartę.', 'Przywróć i otwórz', 'Nie udało się przywrócić. Spróbuj ponownie.', 'Opcje czatu grupowego…', 'Ten czat grupowy został usunięty', 'Zamknij wszystkie karty', 'Zamknij kartę i jej podwątki', 'Pokaż podwątki ({n})', 'Ukryj podwątki ({n})', 'Podwątek: {t}', 'Jeszcze nieotwarte ({n})', 'Ustawienia paska kart', 'Grupuj według projektu', 'Ikony agentów', 'Skróty ⌘1–⌘9', 'Przeciągnij do nowego okna', 'Język', 'Jak aplikacja', 'Rozwiń {t} ({n})', 'Zwiń {t} ({n})', 'Kolor grupy', 'Rozwiń grupę', 'Zwiń grupę', 'Zamknij grupę', 'Szary', 'Niebieski', 'Czerwony', 'Żółty', 'Zielony', 'Różowy', 'Fioletowy', 'Cyjan', 'Pomarańczowy', 'Nowy czat w tym projekcie'],
-    ru: ['Открытые чаты', 'Новый чат', 'Закрыть вкладку (чат не удаляется)', 'Закрыть вкладку: ', 'Чат без названия', 'Закрыть вкладку', 'Закрыть другие вкладки', 'Закрыть вкладки справа', 'Параметры чата…', 'Нет на боковой панели', 'Открыть в новом окне', 'Вернуть в главное окно', 'Этот чат в архиве', 'Этот чат удалён', 'Архивные чаты не показываются на боковой панели. Верните его из архива, чтобы продолжить.', 'Его больше нельзя открыть. Эту вкладку можно закрыть.', 'Вернуть из архива и открыть', 'Не получилось вернуть из архива. Попробуйте ещё раз.', 'Параметры группового чата…', 'Этот групповой чат удалён', 'Закрыть все вкладки', 'Закрыть вкладку и её подчаты', 'Показать подчаты ({n})', 'Скрыть подчаты ({n})', 'Подчат: {t}', 'Ещё не открыты ({n})', 'Настройки вкладок', 'Группировать по проектам', 'Значки агентов', 'Клавиши ⌘1–⌘9', 'Перетаскивать в новое окно', 'Язык', 'Как в приложении', 'Развернуть {t} ({n})', 'Свернуть {t} ({n})', 'Цвет группы', 'Развернуть группу', 'Свернуть группу', 'Закрыть группу', 'Серый', 'Синий', 'Красный', 'Жёлтый', 'Зелёный', 'Розовый', 'Фиолетовый', 'Бирюзовый', 'Оранжевый', 'Новый чат в этом проекте'],
-    uk: ['Відкриті чати', 'Новий чат', 'Закрити вкладку (чат не видаляється)', 'Закрити вкладку: ', 'Чат без назви', 'Закрыть вкладку', 'Закрити інші вкладки', 'Закрити вкладки праворуч', 'Параметри чату…', 'Немає на бічній панелі', 'Відкрити в новому вікні', 'Повернути в головне вікно', 'Цей чат в архіві', 'Цей чат видалено', 'Архівні чати не показуються на бічній панелі. Поверніть його з архіву, щоб продовжити.', 'Його більше не можна відкрити. Цю вкладку можна закрити.', 'Повернути з архіву й відкрити', 'Не вдалося повернути з архіву. Спробуйте ще раз.', 'Параметри групового чату…', 'Цей груповий чат видалено', 'Закрити всі вкладки', 'Закрити вкладку та її підчати', 'Показати підчати ({n})', 'Сховати підчати ({n})', 'Підчат: {t}', 'Ще не відкриті ({n})', 'Налаштування вкладок', 'Групувати за проєктами', 'Значки агентів', 'Клавіші ⌘1–⌘9', 'Перетягувати в нове вікно', 'Мова', 'Як у застосунку', 'Розгорнути {t} ({n})', 'Згорнути {t} ({n})', 'Колір групи', 'Розгорнути групу', 'Згорнути групу', 'Закрити групу', 'Сірий', 'Синій', 'Червоний', 'Жовтий', 'Зелений', 'Рожевий', 'Фіолетовий', 'Бірюзовий', 'Помаранчевий', 'Новий чат у цьому проєкті'],
-    tr: ['Açık sohbetler', 'Yeni sohbet', 'Sekmeyi kapat (sohbet silinmez)', 'Sekmeyi kapat: ', 'Adsız sohbet', 'Sekmeyi kapat', 'Diğer sekmeleri kapat', 'Sağdaki sekmeleri kapat', 'Sohbet seçenekleri…', 'Kenar çubuğunda yok', 'Yeni pencerede aç', 'Ana pencereye geri taşı', 'Bu sohbet arşivlendi', 'Bu sohbet silindi', 'Arşivlenen sohbetler kenar çubuğunda görünmez. Kaldığın yerden devam etmek için arşivden çıkar.', 'Artık açılamıyor. Bu sekmeyi kapatabilirsin.', 'Arşivden çıkar ve aç', 'Arşivden çıkarılamadı. Tekrar dene.', 'Grup sohbeti seçenekleri…', 'Bu grup sohbeti silindi', 'Tüm sekmeleri kapat', 'Sekmeyi ve alt sohbetlerini kapat', 'Alt sohbetleri göster ({n})', 'Alt sohbetleri gizle ({n})', '{t} alt sohbeti', 'Henüz açılmadı ({n})', 'Sekme ayarları', 'Projeye göre grupla', 'Agent simgeleri', '⌘1–⌘9 kısayolları', 'Sürükleyip yeni pencerede aç', 'Dil', 'Uygulamayı izle', '{t} grubunu aç ({n})', '{t} grubunu daralt ({n})', 'Grup rengi', 'Grubu genişlet', 'Grubu daralt', 'Grubu kapat', 'Gri', 'Mavi', 'Kırmızı', 'Sarı', 'Yeşil', 'Pembe', 'Mor', 'Camgöbeği', 'Turuncu', 'Bu projede yeni sohbet'],
-    vi: ['Cuộc trò chuyện đang mở', 'Cuộc trò chuyện mới', 'Đóng thẻ (không xóa cuộc trò chuyện)', 'Đóng thẻ: ', 'Cuộc trò chuyện chưa đặt tên', 'Đóng thẻ', 'Đóng các thẻ khác', 'Đóng các thẻ bên phải', 'Tùy chọn cuộc trò chuyện…', 'Không có trong thanh bên', 'Mở trong cửa sổ mới', 'Đưa về cửa sổ chính', 'Cuộc trò chuyện này đã được lưu trữ', 'Cuộc trò chuyện này đã bị xóa', 'Cuộc trò chuyện đã lưu trữ không hiện trong thanh bên. Bỏ lưu trữ để tiếp tục.', 'Không thể mở nữa. Bạn có thể đóng thẻ này.', 'Bỏ lưu trữ và mở', 'Không bỏ lưu trữ được. Hãy thử lại.', 'Tùy chọn trò chuyện nhóm…', 'Cuộc trò chuyện nhóm này đã bị xóa', 'Đóng tất cả các thẻ', 'Đóng thẻ và các cuộc trò chuyện con', 'Hiện cuộc trò chuyện con ({n})', 'Ẩn cuộc trò chuyện con ({n})', 'Cuộc trò chuyện con của {t}', 'Chưa mở ({n})', 'Cài đặt thanh thẻ', 'Nhóm theo dự án', 'Biểu tượng Agent', 'Phím tắt ⌘1–⌘9', 'Kéo ra để mở cửa sổ mới', 'Ngôn ngữ', 'Theo ứng dụng', 'Mở rộng {t} ({n})', 'Thu gọn {t} ({n})', 'Màu nhóm', 'Mở rộng nhóm', 'Thu gọn nhóm', 'Đóng nhóm', 'Xám', 'Xanh dương', 'Đỏ', 'Vàng', 'Xanh lá', 'Hồng', 'Tím', 'Xanh ngọc', 'Cam', 'Cuộc trò chuyện mới trong dự án này'],
-    id: ['Percakapan terbuka', 'Chat baru', 'Tutup tab (percakapan tidak dihapus)', 'Tutup tab: ', 'Percakapan tanpa judul', 'Tutup tab', 'Tutup tab lain', 'Tutup tab di sebelah kanan', 'Opsi percakapan…', 'Tidak ada di bilah samping', 'Buka di jendela baru', 'Kembalikan ke jendela utama', 'Percakapan ini diarsipkan', 'Percakapan ini sudah dihapus', 'Percakapan yang diarsipkan tidak muncul di bilah samping. Batalkan arsip untuk melanjutkan.', 'Percakapan ini tidak bisa dibuka lagi. Anda bisa menutup tab ini.', 'Batalkan arsip dan buka', 'Gagal membatalkan arsip. Coba lagi.', 'Opsi obrolan grup…', 'Obrolan grup ini sudah dihapus', 'Tutup semua tab', 'Tutup tab beserta subpercakapannya', 'Tampilkan subpercakapan ({n})', 'Sembunyikan subpercakapan ({n})', 'Subpercakapan dari {t}', 'Belum dibuka ({n})', 'Pengaturan tab', 'Kelompokkan per proyek', 'Ikon Agent', 'Pintasan ⌘1–⌘9', 'Seret keluar ke jendela baru', 'Bahasa', 'Ikuti aplikasi', 'Luaskan {t} ({n})', 'Ciutkan {t} ({n})', 'Warna grup', 'Luaskan grup', 'Ciutkan grup', 'Tutup grup', 'Abu-abu', 'Biru', 'Merah', 'Kuning', 'Hijau', 'Merah muda', 'Ungu', 'Sian', 'Oranye', 'Chat baru di proyek ini'],
-    th: ['แชทที่เปิดอยู่', 'แชทใหม่', 'ปิดแท็บ (แชทจะไม่ถูกลบ)', 'ปิดแท็บ: ', 'แชทที่ไม่มีชื่อ', 'ปิดแท็บ', 'ปิดแท็บอื่น', 'ปิดแท็บทางขวา', 'ตัวเลือกแชท…', 'ไม่อยู่ในแถบด้านข้าง', 'เปิดในหน้าต่างใหม่', 'ย้ายกลับไปหน้าต่างหลัก', 'แชทนี้ถูกเก็บถาวรแล้ว', 'แชทนี้ถูกลบแล้ว', 'แชทที่เก็บถาวรจะไม่แสดงในแถบด้านข้าง เลิกเก็บถาวรเพื่อคุยต่อ', 'เปิดแชทนี้ไม่ได้แล้ว ปิดแท็บนี้ได้เลย', 'เลิกเก็บถาวรและเปิด', 'เลิกเก็บถาวรไม่สำเร็จ ลองอีกครั้ง', 'ตัวเลือกแชทกลุ่ม…', 'แชทกลุ่มนี้ถูกลบแล้ว', 'ปิดแท็บทั้งหมด', 'ปิดแท็บและแชทย่อย', 'แสดงแชทย่อย ({n})', 'ซ่อนแชทย่อย ({n})', 'แชทย่อยของ {t}', 'ยังไม่ได้เปิด ({n})', 'ตั้งค่าแถบแท็บ', 'จัดกลุ่มตามโปรเจกต์', 'ไอคอน Agent', 'คีย์ลัด ⌘1–⌘9', 'ลากออกเพื่อเปิดหน้าต่างใหม่', 'ภาษา', 'ตามแอป', 'ขยาย {t} ({n})', 'ยุบ {t} ({n})', 'สีกลุ่ม', 'ขยายกลุ่ม', 'ยุบกลุ่ม', 'ปิดทั้งกลุ่ม', 'เทา', 'น้ำเงิน', 'แดง', 'เหลือง', 'เขียว', 'ชมพู', 'ม่วง', 'ฟ้า', 'ส้ม', 'แชทใหม่ในโปรเจกต์นี้'],
+    en: ['Open threads', 'New chat', 'Close tab (the thread is kept)', 'Close tab: ', 'Untitled thread', 'Close tab', 'Close other tabs', 'Close tabs to the right', 'Thread options…', 'Not in the sidebar', 'Open in new window', 'Move back to main window', 'This thread was archived', 'This thread was deleted', 'Archived threads stay out of the sidebar. Unarchive it to pick up where you left off.', 'It can’t be opened anymore. You can close this tab.', 'Unarchive and open', 'Couldn’t unarchive it. Try again.', 'Group chat options…', 'This group chat was deleted', 'Close all tabs', 'Close tab and its subthreads', 'Show subthreads ({n})', 'Hide subthreads ({n})', 'Subthread of {t}', 'Not opened yet ({n})', 'Move to main row', 'Move back under parent thread', 'Tab bar settings', 'Group by project', 'Agent icons', '⌘1–⌘9 shortcuts', 'Drag off to pop out', 'Language', 'Follow app', 'Expand {t} ({n})', 'Collapse {t} ({n})', 'Group color', 'Expand group', 'Collapse group', 'Close group', 'Grey', 'Blue', 'Red', 'Yellow', 'Green', 'Pink', 'Purple', 'Cyan', 'Orange', 'New chat in this project', 'Couldn’t open a new window.', 'Popup blocked. Allow popups for this site and try again.'],
+    'zh-CN': ['打开的对话', '新建对话', '关闭标签（不会删除对话）', '关闭标签：', '未命名对话', '关闭标签', '关闭其他标签', '关闭右侧标签', '对话选项…', '侧栏里没有这个对话', '在新窗口中打开', '放回主窗口', '这个对话已归档', '这个对话已被删除', '归档的对话不会出现在侧栏里。取消归档就能接着聊。', '它已经打不开了，可以关掉这个标签。', '取消归档并打开', '取消归档没成功，再试一次。', '群聊选项…', '这个群聊已被删除', '关闭所有标签', '关闭标签及其子对话', '展开子对话（{n}）', '收起子对话（{n}）', '{t} 的子对话', '还没打开（{n}）', '移到第一层', '放回父对话下', '标签栏设置', '按项目分组', '显示 Agent 图标', '⌘1–⌘9 快捷键', '拖出开新窗口', '语言', '跟随应用', '展开 {t}（{n}）', '收起 {t}（{n}）', '分组颜色', '展开分组', '收起分组', '关闭整组', '灰色', '蓝色', '红色', '黄色', '绿色', '粉色', '紫色', '青色', '橙色', '在此项目中新建对话', '新窗口没打开。', '浏览器拦截了新窗口。请允许此站点弹窗后再试。'],
+    'zh-TW': ['已開啟的對話', '新增對話', '關閉分頁（不會刪除對話）', '關閉分頁：', '未命名對話', '關閉分頁', '關閉其他分頁', '關閉右側分頁', '對話選項…', '側邊欄裡沒有這個對話', '在新視窗中開啟', '放回主視窗', '這個對話已歸檔', '這個對話已被刪除', '歸檔的對話不會出現在側邊欄。取消歸檔就能接著聊。', '它已經打不開了，可以關掉這個分頁。', '取消歸檔並開啟', '取消歸檔沒有成功，請再試一次。', '群聊選項…', '這個群聊已被刪除', '關閉所有分頁', '關閉分頁及其子對話', '展開子對話（{n}）', '收合子對話（{n}）', '{t} 的子對話', '還沒開啟（{n}）', '移到第一層', '放回父對話下', '分頁列設定', '依專案分組', '顯示 Agent 圖示', '⌘1–⌘9 快捷鍵', '拖出開新視窗', '語言', '跟隨應用', '展開 {t}（{n}）', '收合 {t}（{n}）', '分組顏色', '展開分組', '收合分組', '關閉整組', '灰色', '藍色', '紅色', '黃色', '綠色', '粉色', '紫色', '青色', '橙色', '在此專案中新增對話', '無法開啟新視窗。', '瀏覽器攔截了新視窗。請允許此網站彈出視窗後再試。'],
+    ja: ['開いているスレッド', '新しいチャット', 'タブを閉じる（スレッドは削除されません）', 'タブを閉じる：', '無題のスレッド', 'タブを閉じる', '他のタブを閉じる', '右側のタブを閉じる', 'スレッドのオプション…', 'サイドバーにありません', '新しいウインドウで開く', 'メインウインドウに戻す', 'このスレッドはアーカイブされています', 'このスレッドは削除されました', 'アーカイブしたスレッドはサイドバーに表示されません。アーカイブを解除すると続きから再開できます。', 'もう開けません。このタブは閉じてかまいません。', 'アーカイブを解除して開く', 'アーカイブを解除できませんでした。もう一度お試しください。', 'グループチャットのオプション…', 'このグループチャットは削除されました', 'すべてのタブを閉じる', 'タブとサブスレッドを閉じる', 'サブスレッドを表示（{n}）', 'サブスレッドを隠す（{n}）', '{t} のサブスレッド', 'まだ開いていない（{n}）', 'メインの列に移動', '親スレッドの下に戻す', 'タブバーの設定', 'プロジェクト別にグループ化', 'Agent アイコン', '⌘1–⌘9 ショートカット', 'ドラッグで別ウインドウ', '言語', 'アプリに合わせる', '{t} を展開（{n}）', '{t} を折りたたむ（{n}）', 'グループの色', 'グループを展開', 'グループを折りたたむ', 'グループを閉じる', 'グレー', 'ブルー', 'レッド', 'イエロー', 'グリーン', 'ピンク', 'パープル', 'シアン', 'オレンジ', 'このプロジェクトで新しいチャットを開始', '新しいウインドウを開けませんでした。', 'ポップアップがブロックされました。このサイトでのポップアップを許可してもう一度お試しください。'],
+    ko: ['열린 스레드', '새 채팅', '탭 닫기(스레드는 삭제되지 않음)', '탭 닫기: ', '제목 없는 스레드', '탭 닫기', '다른 탭 닫기', '오른쪽 탭 닫기', '스레드 옵션…', '사이드바에 없음', '새 창에서 열기', '메인 창으로 되돌리기', '보관된 스레드입니다', '삭제된 스레드입니다', '보관된 스레드는 사이드바에 표시되지 않습니다. 보관을 해제하면 이어서 대화할 수 있습니다.', '더 이상 열 수 없습니다. 이 탭은 닫아도 됩니다.', '보관 해제 후 열기', '보관을 해제하지 못했습니다. 다시 시도해 주세요.', '그룹 채팅 옵션…', '삭제된 그룹 채팅입니다', '모든 탭 닫기', '탭과 하위 스레드 닫기', '하위 스레드 보기({n})', '하위 스레드 숨기기({n})', '{t}의 하위 스레드', '아직 열지 않음({n})', '메인 줄로 이동', '상위 스레드 아래로 되돌리기', '탭 막대 설정', '프로젝트별 그룹화', 'Agent 아이콘', '⌘1–⌘9 단축키', '드래그해 새 창 열기', '언어', '앱 언어 따르기', '{t} 펼치기({n})', '{t} 접기({n})', '그룹 색상', '그룹 펼치기', '그룹 접기', '그룹 닫기', '회색', '파란색', '빨간색', '노란색', '초록색', '분홍색', '보라색', '청록색', '주황색', '이 프로젝트에서 새 채팅 시작', '새 창을 열지 못했습니다.', '팝업이 차단되었습니다. 이 사이트의 팝업을 허용한 뒤 다시 시도해 주세요.'],
+    es: ['Conversaciones abiertas', 'Nuevo chat', 'Cerrar pestaña (la conversación no se elimina)', 'Cerrar pestaña: ', 'Conversación sin título', 'Cerrar pestaña', 'Cerrar las demás pestañas', 'Cerrar pestañas a la derecha', 'Opciones de la conversación…', 'No está en la barra lateral', 'Abrir en una ventana nueva', 'Devolver a la ventana principal', 'Esta conversación está archivada', 'Esta conversación se eliminó', 'Las conversaciones archivadas no aparecen en la barra lateral. Desarchívala para seguir donde la dejaste.', 'Ya no se puede abrir. Puedes cerrar esta pestaña.', 'Desarchivar y abrir', 'No se pudo desarchivar. Inténtalo de nuevo.', 'Opciones del chat grupal…', 'Este chat grupal se eliminó', 'Cerrar todas las pestañas', 'Cerrar la pestaña y sus subconversaciones', 'Mostrar subconversaciones ({n})', 'Ocultar subconversaciones ({n})', 'Subconversación de {t}', 'Sin abrir ({n})', 'Mover a la fila principal', 'Devolver a su conversación de origen', 'Ajustes de pestañas', 'Agrupar por proyecto', 'Iconos de agente', 'Atajos ⌘1–⌘9', 'Arrastrar a ventana nueva', 'Idioma', 'Seguir la app', 'Expandir {t} ({n})', 'Contraer {t} ({n})', 'Color del grupo', 'Expandir grupo', 'Contraer grupo', 'Cerrar grupo', 'Gris', 'Azul', 'Rojo', 'Amarillo', 'Verde', 'Rosa', 'Morado', 'Cian', 'Naranja', 'Nuevo chat en este proyecto', 'No se pudo abrir una ventana nueva.', 'Se bloqueó la ventana emergente. Permite las ventanas emergentes en este sitio e inténtalo de nuevo.'],
+    fr: ['Conversations ouvertes', 'Nouveau chat', 'Fermer l’onglet (la conversation est conservée)', 'Fermer l’onglet : ', 'Conversation sans titre', 'Fermer l’onglet', 'Fermer les autres onglets', 'Fermer les onglets à droite', 'Options de la conversation…', 'Absente de la barre latérale', 'Ouvrir dans une nouvelle fenêtre', 'Remettre dans la fenêtre principale', 'Cette conversation est archivée', 'Cette conversation a été supprimée', 'Les conversations archivées n’apparaissent plus dans la barre latérale. Désarchivez-la pour reprendre là où vous en étiez.', 'Elle ne peut plus être ouverte. Vous pouvez fermer cet onglet.', 'Désarchiver et ouvrir', 'Impossible de la désarchiver. Réessayez.', 'Options du chat de groupe…', 'Ce chat de groupe a été supprimé', 'Fermer tous les onglets', 'Fermer l’onglet et ses sous-conversations', 'Afficher les sous-conversations ({n})', 'Masquer les sous-conversations ({n})', 'Sous-conversation de {t}', 'Pas encore ouvertes ({n})', 'Déplacer dans la rangée principale', 'Remettre sous sa conversation d’origine', 'Réglages des onglets', 'Grouper par projet', 'Icônes d’agent', 'Raccourcis ⌘1–⌘9', 'Glisser pour détacher', 'Langue', 'Suivre l’app', 'Déplier {t} ({n})', 'Replier {t} ({n})', 'Couleur du groupe', 'Déplier le groupe', 'Replier le groupe', 'Fermer le groupe', 'Gris', 'Bleu', 'Rouge', 'Jaune', 'Vert', 'Rose', 'Violet', 'Cyan', 'Orange', 'Nouveau chat dans ce projet', 'Impossible d’ouvrir une nouvelle fenêtre.', 'Fenêtre bloquée. Autorisez les fenêtres contextuelles sur ce site et réessayez.'],
+    de: ['Geöffnete Threads', 'Neuer Chat', 'Tab schließen (Thread bleibt erhalten)', 'Tab schließen: ', 'Unbenannter Thread', 'Tab schließen', 'Andere Tabs schließen', 'Tabs rechts schließen', 'Thread-Optionen…', 'Nicht in der Seitenleiste', 'In neuem Fenster öffnen', 'Zurück ins Hauptfenster', 'Dieser Thread ist archiviert', 'Dieser Thread wurde gelöscht', 'Archivierte Threads erscheinen nicht in der Seitenleiste. Hol ihn aus dem Archiv, um weiterzumachen.', 'Er lässt sich nicht mehr öffnen. Du kannst diesen Tab schließen.', 'Aus dem Archiv holen und öffnen', 'Das hat nicht geklappt. Versuch es noch einmal.', 'Gruppenchat-Optionen…', 'Dieser Gruppenchat wurde gelöscht', 'Alle Tabs schließen', 'Tab und seine Unter-Threads schließen', 'Unter-Threads anzeigen ({n})', 'Unter-Threads ausblenden ({n})', 'Unter-Thread von {t}', 'Noch nicht geöffnet ({n})', 'In die Hauptreihe verschieben', 'Zurück unter den übergeordneten Thread', 'Tab-Einstellungen', 'Nach Projekt gruppieren', 'Agent-Symbole', '⌘1–⌘9-Kurzbefehle', 'Herausziehen für neues Fenster', 'Sprache', 'App folgen', '{t} einblenden ({n})', '{t} ausblenden ({n})', 'Gruppenfarbe', 'Gruppe einblenden', 'Gruppe ausblenden', 'Gruppe schließen', 'Grau', 'Blau', 'Rot', 'Gelb', 'Grün', 'Pink', 'Lila', 'Cyan', 'Orange', 'Neuer Chat in diesem Projekt', 'Neues Fenster konnte nicht geöffnet werden.', 'Pop-up blockiert. Erlaube Pop-ups für diese Website und versuch es noch einmal.'],
+    it: ['Conversazioni aperte', 'Nuova chat', 'Chiudi scheda (la conversazione resta)', 'Chiudi scheda: ', 'Conversazione senza titolo', 'Chiudi scheda', 'Chiudi le altre schede', 'Chiudi le schede a destra', 'Opzioni conversazione…', 'Non presente nella barra laterale', 'Apri in una nuova finestra', 'Riporta nella finestra principale', 'Questa conversazione è archiviata', 'Questa conversazione è stata eliminata', 'Le conversazioni archiviate non compaiono nella barra laterale. Ripristinala per riprendere da dove eri rimasto.', 'Non si può più aprire. Puoi chiudere questa scheda.', 'Ripristina e apri', 'Ripristino non riuscito. Riprova.', 'Opzioni chat di gruppo…', 'Questa chat di gruppo è stata eliminata', 'Chiudi tutte le schede', 'Chiudi la scheda e le sue sottoconversazioni', 'Mostra sottoconversazioni ({n})', 'Nascondi sottoconversazioni ({n})', 'Sottoconversazione di {t}', 'Non ancora aperte ({n})', 'Sposta nella riga principale', 'Riporta sotto la conversazione di origine', 'Impostazioni schede', 'Raggruppa per progetto', 'Icone agente', 'Scorciatoie ⌘1–⌘9', 'Trascina in nuova finestra', 'Lingua', 'Segui l’app', 'Espandi {t} ({n})', 'Comprimi {t} ({n})', 'Colore del gruppo', 'Espandi gruppo', 'Comprimi gruppo', 'Chiudi gruppo', 'Grigio', 'Blu', 'Rosso', 'Giallo', 'Verde', 'Rosa', 'Viola', 'Ciano', 'Arancione', 'Nuova chat in questo progetto', 'Impossibile aprire una nuova finestra.', 'Finestra bloccata. Consenti i popup per questo sito e riprova.'],
+    pt: ['Conversas abertas', 'Novo chat', 'Fechar aba (a conversa não é excluída)', 'Fechar aba: ', 'Conversa sem título', 'Fechar aba', 'Fechar outras abas', 'Fechar abas à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir em nova janela', 'Voltar para a janela principal', 'Esta conversa está arquivada', 'Esta conversa foi excluída', 'Conversas arquivadas não aparecem na barra lateral. Desarquive para continuar de onde parou.', 'Ela não pode mais ser aberta. Você pode fechar esta aba.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente de novo.', 'Opções do chat em grupo…', 'Este chat em grupo foi excluído', 'Fechar todas as abas', 'Fechar aba e suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}', 'Ainda não abertas ({n})', 'Mover para a linha principal', 'Devolver à conversa de origem', 'Configurações das abas', 'Agrupar por projeto', 'Ícones de agente', 'Atalhos ⌘1–⌘9', 'Arrastar para nova janela', 'Idioma', 'Seguir o app', 'Expandir {t} ({n})', 'Recolher {t} ({n})', 'Cor do grupo', 'Expandir grupo', 'Recolher grupo', 'Fechar grupo', 'Cinza', 'Azul', 'Vermelho', 'Amarelo', 'Verde', 'Rosa', 'Roxo', 'Ciano', 'Laranja', 'Novo chat neste projeto', 'Não foi possível abrir uma nova janela.', 'Pop-up bloqueado. Permita pop-ups neste site e tente de novo.'],
+    'pt-PT': ['Conversas abertas', 'Novo chat', 'Fechar separador (a conversa não é eliminada)', 'Fechar separador: ', 'Conversa sem título', 'Fechar separador', 'Fechar os outros separadores', 'Fechar separadores à direita', 'Opções da conversa…', 'Não está na barra lateral', 'Abrir numa nova janela', 'Voltar à janela principal', 'Esta conversa está arquivada', 'Esta conversa foi eliminada', 'As conversas arquivadas não aparecem na barra lateral. Desarquive-a para continuar onde parou.', 'Já não pode ser aberta. Pode fechar este separador.', 'Desarquivar e abrir', 'Não foi possível desarquivar. Tente novamente.', 'Opções do chat de grupo…', 'Este chat de grupo foi eliminado', 'Fechar todos os separadores', 'Fechar separador e as suas subconversas', 'Mostrar subconversas ({n})', 'Ocultar subconversas ({n})', 'Subconversa de {t}', 'Ainda não abertas ({n})', 'Mover para a linha principal', 'Devolver à conversa de origem', 'Definições dos separadores', 'Agrupar por projeto', 'Ícones de agente', 'Atalhos ⌘1–⌘9', 'Arrastar para nova janela', 'Idioma', 'Seguir a app', 'Expandir {t} ({n})', 'Recolher {t} ({n})', 'Cor do grupo', 'Expandir grupo', 'Recolher grupo', 'Fechar grupo', 'Cinzento', 'Azul', 'Vermelho', 'Amarelo', 'Verde', 'Rosa', 'Roxo', 'Ciano', 'Laranja', 'Novo chat neste projeto', 'Não foi possível abrir uma nova janela.', 'Pop-up bloqueado. Permita pop-ups neste site e tente novamente.'],
+    nl: ['Geopende gesprekken', 'Nieuwe chat', 'Tabblad sluiten (gesprek blijft bewaard)', 'Tabblad sluiten: ', 'Naamloos gesprek', 'Tabblad sluiten', 'Andere tabbladen sluiten', 'Tabbladen rechts sluiten', 'Gespreksopties…', 'Niet in de zijbalk', 'Openen in nieuw venster', 'Terug naar hoofdvenster', 'Dit gesprek is gearchiveerd', 'Dit gesprek is verwijderd', 'Gearchiveerde gesprekken staan niet in de zijbalk. Haal het uit het archief om verder te gaan.', 'Het kan niet meer worden geopend. Je kunt dit tabblad sluiten.', 'Uit archief halen en openen', 'Dat lukte niet. Probeer het opnieuw.', 'Groepschatopties…', 'Deze groepschat is verwijderd', 'Alle tabbladen sluiten', 'Tabblad en subgesprekken sluiten', 'Subgesprekken tonen ({n})', 'Subgesprekken verbergen ({n})', 'Subgesprek van {t}', 'Nog niet geopend ({n})', 'Naar hoofdrij verplaatsen', 'Terugzetten onder bovenliggend gesprek', 'Tabbladinstellingen', 'Groeperen op project', 'Agentpictogrammen', '⌘1–⌘9-sneltoetsen', 'Wegslepen naar nieuw venster', 'Taal', 'App volgen', '{t} uitklappen ({n})', '{t} inklappen ({n})', 'Groepskleur', 'Groep uitklappen', 'Groep inklappen', 'Groep sluiten', 'Grijs', 'Blauw', 'Rood', 'Geel', 'Groen', 'Roze', 'Paars', 'Cyaan', 'Oranje', 'Nieuwe chat in dit project', 'Kan geen nieuw venster openen.', 'Pop-up geblokkeerd. Sta pop-ups voor deze site toe en probeer het opnieuw.'],
+    pl: ['Otwarte wątki', 'Nowy czat', 'Zamknij kartę (wątek pozostaje)', 'Zamknij kartę: ', 'Wątek bez tytułu', 'Zamknij kartę', 'Zamknij pozostałe karty', 'Zamknij karty po prawej', 'Opcje wątku…', 'Brak na pasku bocznym', 'Otwórz w nowym oknie', 'Przenieś do głównego okna', 'Ten wątek jest zarchiwizowany', 'Ten wątek został usunięty', 'Zarchiwizowane wątki nie pojawiają się na pasku bocznym. Przywróć go z archiwum, aby kontynuować.', 'Nie można go już otworzyć. Możesz zamknąć tę kartę.', 'Przywróć i otwórz', 'Nie udało się przywrócić. Spróbuj ponownie.', 'Opcje czatu grupowego…', 'Ten czat grupowy został usunięty', 'Zamknij wszystkie karty', 'Zamknij kartę i jej podwątki', 'Pokaż podwątki ({n})', 'Ukryj podwątki ({n})', 'Podwątek: {t}', 'Jeszcze nieotwarte ({n})', 'Przenieś do głównego rzędu', 'Przywróć pod wątek nadrzędny', 'Ustawienia paska kart', 'Grupuj według projektu', 'Ikony agentów', 'Skróty ⌘1–⌘9', 'Przeciągnij do nowego okna', 'Język', 'Jak aplikacja', 'Rozwiń {t} ({n})', 'Zwiń {t} ({n})', 'Kolor grupy', 'Rozwiń grupę', 'Zwiń grupę', 'Zamknij grupę', 'Szary', 'Niebieski', 'Czerwony', 'Żółty', 'Zielony', 'Różowy', 'Fioletowy', 'Cyjan', 'Pomarańczowy', 'Nowy czat w tym projekcie', 'Nie udało się otworzyć nowego okna.', 'Zablokowano wyskakujące okno. Zezwól na wyskakujące okna w tej witrynie i spróbuj ponownie.'],
+    ru: ['Открытые чаты', 'Новый чат', 'Закрыть вкладку (чат не удаляется)', 'Закрыть вкладку: ', 'Чат без названия', 'Закрыть вкладку', 'Закрыть другие вкладки', 'Закрыть вкладки справа', 'Параметры чата…', 'Нет на боковой панели', 'Открыть в новом окне', 'Вернуть в главное окно', 'Этот чат в архиве', 'Этот чат удалён', 'Архивные чаты не показываются на боковой панели. Верните его из архива, чтобы продолжить.', 'Его больше нельзя открыть. Эту вкладку можно закрыть.', 'Вернуть из архива и открыть', 'Не получилось вернуть из архива. Попробуйте ещё раз.', 'Параметры группового чата…', 'Этот групповой чат удалён', 'Закрыть все вкладки', 'Закрыть вкладку и её подчаты', 'Показать подчаты ({n})', 'Скрыть подчаты ({n})', 'Подчат: {t}', 'Ещё не открыты ({n})', 'Переместить в основной ряд', 'Вернуть под родительский чат', 'Настройки вкладок', 'Группировать по проектам', 'Значки агентов', 'Клавиши ⌘1–⌘9', 'Перетаскивать в новое окно', 'Язык', 'Как в приложении', 'Развернуть {t} ({n})', 'Свернуть {t} ({n})', 'Цвет группы', 'Развернуть группу', 'Свернуть группу', 'Закрыть группу', 'Серый', 'Синий', 'Красный', 'Жёлтый', 'Зелёный', 'Розовый', 'Фиолетовый', 'Бирюзовый', 'Оранжевый', 'Новый чат в этом проекте', 'Не получилось открыть новое окно.', 'Браузер заблокировал новое окно. Разрешите всплывающие окна для этого сайта и попробуйте ещё раз.'],
+    uk: ['Відкриті чати', 'Новий чат', 'Закрити вкладку (чат не видаляється)', 'Закрити вкладку: ', 'Чат без назви', 'Закрыть вкладку', 'Закрити інші вкладки', 'Закрити вкладки праворуч', 'Параметри чату…', 'Немає на бічній панелі', 'Відкрити в новому вікні', 'Повернути в головне вікно', 'Цей чат в архіві', 'Цей чат видалено', 'Архівні чати не показуються на бічній панелі. Поверніть його з архіву, щоб продовжити.', 'Його більше не можна відкрити. Цю вкладку можна закрити.', 'Повернути з архіву й відкрити', 'Не вдалося повернути з архіву. Спробуйте ще раз.', 'Параметри групового чату…', 'Цей груповий чат видалено', 'Закрити всі вкладки', 'Закрити вкладку та її підчати', 'Показати підчати ({n})', 'Сховати підчати ({n})', 'Підчат: {t}', 'Ще не відкриті ({n})', 'Перемістити в основний ряд', 'Повернути під батьківський чат', 'Налаштування вкладок', 'Групувати за проєктами', 'Значки агентів', 'Клавіші ⌘1–⌘9', 'Перетягувати в нове вікно', 'Мова', 'Як у застосунку', 'Розгорнути {t} ({n})', 'Згорнути {t} ({n})', 'Колір групи', 'Розгорнути групу', 'Згорнути групу', 'Закрити групу', 'Сірий', 'Синій', 'Червоний', 'Жовтий', 'Зелений', 'Рожевий', 'Фіолетовий', 'Бірюзовий', 'Помаранчевий', 'Новий чат у цьому проєкті', 'Не вдалося відкрити нове вікно.', 'Браузер заблокував нове вікно. Дозвольте спливні вікна для цього сайту й спробуйте ще раз.'],
+    tr: ['Açık sohbetler', 'Yeni sohbet', 'Sekmeyi kapat (sohbet silinmez)', 'Sekmeyi kapat: ', 'Adsız sohbet', 'Sekmeyi kapat', 'Diğer sekmeleri kapat', 'Sağdaki sekmeleri kapat', 'Sohbet seçenekleri…', 'Kenar çubuğunda yok', 'Yeni pencerede aç', 'Ana pencereye geri taşı', 'Bu sohbet arşivlendi', 'Bu sohbet silindi', 'Arşivlenen sohbetler kenar çubuğunda görünmez. Kaldığın yerden devam etmek için arşivden çıkar.', 'Artık açılamıyor. Bu sekmeyi kapatabilirsin.', 'Arşivden çıkar ve aç', 'Arşivden çıkarılamadı. Tekrar dene.', 'Grup sohbeti seçenekleri…', 'Bu grup sohbeti silindi', 'Tüm sekmeleri kapat', 'Sekmeyi ve alt sohbetlerini kapat', 'Alt sohbetleri göster ({n})', 'Alt sohbetleri gizle ({n})', '{t} alt sohbeti', 'Henüz açılmadı ({n})', 'Ana satıra taşı', 'Üst sohbetin altına geri koy', 'Sekme ayarları', 'Projeye göre grupla', 'Agent simgeleri', '⌘1–⌘9 kısayolları', 'Sürükleyip yeni pencerede aç', 'Dil', 'Uygulamayı izle', '{t} grubunu aç ({n})', '{t} grubunu daralt ({n})', 'Grup rengi', 'Grubu genişlet', 'Grubu daralt', 'Grubu kapat', 'Gri', 'Mavi', 'Kırmızı', 'Sarı', 'Yeşil', 'Pembe', 'Mor', 'Camgöbeği', 'Turuncu', 'Bu projede yeni sohbet', 'Yeni pencere açılamadı.', 'Açılır pencere engellendi. Bu site için açılır pencerelere izin verip tekrar dene.'],
+    vi: ['Cuộc trò chuyện đang mở', 'Cuộc trò chuyện mới', 'Đóng thẻ (không xóa cuộc trò chuyện)', 'Đóng thẻ: ', 'Cuộc trò chuyện chưa đặt tên', 'Đóng thẻ', 'Đóng các thẻ khác', 'Đóng các thẻ bên phải', 'Tùy chọn cuộc trò chuyện…', 'Không có trong thanh bên', 'Mở trong cửa sổ mới', 'Đưa về cửa sổ chính', 'Cuộc trò chuyện này đã được lưu trữ', 'Cuộc trò chuyện này đã bị xóa', 'Cuộc trò chuyện đã lưu trữ không hiện trong thanh bên. Bỏ lưu trữ để tiếp tục.', 'Không thể mở nữa. Bạn có thể đóng thẻ này.', 'Bỏ lưu trữ và mở', 'Không bỏ lưu trữ được. Hãy thử lại.', 'Tùy chọn trò chuyện nhóm…', 'Cuộc trò chuyện nhóm này đã bị xóa', 'Đóng tất cả các thẻ', 'Đóng thẻ và các cuộc trò chuyện con', 'Hiện cuộc trò chuyện con ({n})', 'Ẩn cuộc trò chuyện con ({n})', 'Cuộc trò chuyện con của {t}', 'Chưa mở ({n})', 'Chuyển lên hàng chính', 'Đưa về dưới cuộc trò chuyện gốc', 'Cài đặt thanh thẻ', 'Nhóm theo dự án', 'Biểu tượng Agent', 'Phím tắt ⌘1–⌘9', 'Kéo ra để mở cửa sổ mới', 'Ngôn ngữ', 'Theo ứng dụng', 'Mở rộng {t} ({n})', 'Thu gọn {t} ({n})', 'Màu nhóm', 'Mở rộng nhóm', 'Thu gọn nhóm', 'Đóng nhóm', 'Xám', 'Xanh dương', 'Đỏ', 'Vàng', 'Xanh lá', 'Hồng', 'Tím', 'Xanh ngọc', 'Cam', 'Cuộc trò chuyện mới trong dự án này', 'Không mở được cửa sổ mới.', 'Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên cho trang này rồi thử lại.'],
+    id: ['Percakapan terbuka', 'Chat baru', 'Tutup tab (percakapan tidak dihapus)', 'Tutup tab: ', 'Percakapan tanpa judul', 'Tutup tab', 'Tutup tab lain', 'Tutup tab di sebelah kanan', 'Opsi percakapan…', 'Tidak ada di bilah samping', 'Buka di jendela baru', 'Kembalikan ke jendela utama', 'Percakapan ini diarsipkan', 'Percakapan ini sudah dihapus', 'Percakapan yang diarsipkan tidak muncul di bilah samping. Batalkan arsip untuk melanjutkan.', 'Percakapan ini tidak bisa dibuka lagi. Anda bisa menutup tab ini.', 'Batalkan arsip dan buka', 'Gagal membatalkan arsip. Coba lagi.', 'Opsi obrolan grup…', 'Obrolan grup ini sudah dihapus', 'Tutup semua tab', 'Tutup tab beserta subpercakapannya', 'Tampilkan subpercakapan ({n})', 'Sembunyikan subpercakapan ({n})', 'Subpercakapan dari {t}', 'Belum dibuka ({n})', 'Pindahkan ke baris utama', 'Kembalikan ke bawah percakapan induk', 'Pengaturan tab', 'Kelompokkan per proyek', 'Ikon Agent', 'Pintasan ⌘1–⌘9', 'Seret keluar ke jendela baru', 'Bahasa', 'Ikuti aplikasi', 'Luaskan {t} ({n})', 'Ciutkan {t} ({n})', 'Warna grup', 'Luaskan grup', 'Ciutkan grup', 'Tutup grup', 'Abu-abu', 'Biru', 'Merah', 'Kuning', 'Hijau', 'Merah muda', 'Ungu', 'Sian', 'Oranye', 'Chat baru di proyek ini', 'Tidak bisa membuka jendela baru.', 'Pop-up diblokir. Izinkan pop-up untuk situs ini lalu coba lagi.'],
+    th: ['แชทที่เปิดอยู่', 'แชทใหม่', 'ปิดแท็บ (แชทจะไม่ถูกลบ)', 'ปิดแท็บ: ', 'แชทที่ไม่มีชื่อ', 'ปิดแท็บ', 'ปิดแท็บอื่น', 'ปิดแท็บทางขวา', 'ตัวเลือกแชท…', 'ไม่อยู่ในแถบด้านข้าง', 'เปิดในหน้าต่างใหม่', 'ย้ายกลับไปหน้าต่างหลัก', 'แชทนี้ถูกเก็บถาวรแล้ว', 'แชทนี้ถูกลบแล้ว', 'แชทที่เก็บถาวรจะไม่แสดงในแถบด้านข้าง เลิกเก็บถาวรเพื่อคุยต่อ', 'เปิดแชทนี้ไม่ได้แล้ว ปิดแท็บนี้ได้เลย', 'เลิกเก็บถาวรและเปิด', 'เลิกเก็บถาวรไม่สำเร็จ ลองอีกครั้ง', 'ตัวเลือกแชทกลุ่ม…', 'แชทกลุ่มนี้ถูกลบแล้ว', 'ปิดแท็บทั้งหมด', 'ปิดแท็บและแชทย่อย', 'แสดงแชทย่อย ({n})', 'ซ่อนแชทย่อย ({n})', 'แชทย่อยของ {t}', 'ยังไม่ได้เปิด ({n})', 'ย้ายไปแถวหลัก', 'ย้ายกลับไปใต้แชทต้นทาง', 'ตั้งค่าแถบแท็บ', 'จัดกลุ่มตามโปรเจกต์', 'ไอคอน Agent', 'คีย์ลัด ⌘1–⌘9', 'ลากออกเพื่อเปิดหน้าต่างใหม่', 'ภาษา', 'ตามแอป', 'ขยาย {t} ({n})', 'ยุบ {t} ({n})', 'สีกลุ่ม', 'ขยายกลุ่ม', 'ยุบกลุ่ม', 'ปิดทั้งกลุ่ม', 'เทา', 'น้ำเงิน', 'แดง', 'เหลือง', 'เขียว', 'ชมพู', 'ม่วง', 'ฟ้า', 'ส้ม', 'แชทใหม่ในโปรเจกต์นี้', 'เปิดหน้าต่างใหม่ไม่ได้', 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัปไว้ อนุญาตป๊อปอัปสำหรับเว็บนี้แล้วลองอีกครั้ง'],
   };
   const LANG_NAMES = {
     en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文', ja: '日本語', ko: '한국어',
@@ -190,10 +205,10 @@
     uk: 'Українська', tr: 'Türkçe', vi: 'Tiếng Việt', id: 'Bahasa Indonesia', th: 'ไทย',
   };
   const KEYS = ['bar', 'add', 'closeTip', 'closeLabel', 'untitled', 'close', 'closeOthers', 'closeRight', 'options', 'noRow', 'newWindow', 'moveBack', 'archivedTitle', 'deletedTitle', 'archivedNote', 'deletedNote', 'unarchive', 'unarchiveFailed', 'groupOptions', 'groupDeleted',
-    'closeAll', 'closeGroup', 'subsShow', 'subsHide', 'subOf', 'stash',
+    'closeAll', 'closeGroup', 'subsShow', 'subsHide', 'subOf', 'stash', 'toMain', 'toParent',
     'settings', 'groupByProject', 'showAgentIcons', 'shortcuts', 'dragToPopout', 'language', 'followApp', 'projExpand', 'projCollapse',
     'projColor', 'projMenuExpand', 'projMenuCollapse', 'projMenuClose',
-    'colorGrey', 'colorBlue', 'colorRed', 'colorYellow', 'colorGreen', 'colorPink', 'colorPurple', 'colorCyan', 'colorOrange', 'projMenuNewChat'];
+    'colorGrey', 'colorBlue', 'colorRed', 'colorYellow', 'colorGreen', 'colorPink', 'colorPurple', 'colorCyan', 'colorOrange', 'projMenuNewChat', 'popoutFailed', 'popoutBlocked'];
   const fmt = (s, vars) => s.replace(/\{(\w)\}/g, (m, k) => vars[k] ?? m);
   // A thread started in this session keeps a client-side id ("client-new-thread:<uuid>") on its row.
   // CodexHost Web ids can also carry a prefix such as "web-remote:".
@@ -589,6 +604,52 @@
     return m;
   }
   function learn(learned, rows) { for (const [id, r] of rows) { if (r.parent) learned.set(id, r.parent); else if (r.top) learned.delete(id); } }
+  // ---- Subthreads moved up to Row 1 ----
+  // The user can lift a subthread out of the island into Row 1. That is a mark on its tab
+  // (`promoted`), saved with the tab and gone when the tab closes; the host's own parent and child
+  // relation is never touched. `kin` is that real relation; the `lineage` everything else works
+  // with is `kin` without the links above promoted tabs, so a promoted tab leads a group of its
+  // own, its descendants included.
+  function cutPromoted(kin, tabs) {
+    const cut = tabs.filter(t => t.promoted);
+    if (!cut.length) return kin;
+    const m = new Map(kin);
+    for (const t of cut) m.delete(t.id);
+    return m;
+  }
+  // The tab list with subthread `id` (and the tabs that hang from it) as a main tab, in front of
+  // main tab `before`, else right behind `after`, else at the end.
+  function promote(tabs, lineage, id, { before = '', after = '' } = {}) {
+    if (!lineage.has(id) || !tabs.some(t => t.id === id)) return tabs;
+    const next = tabs.map(t => t.id === id ? { ...t, promoted: true } : t), cut = cutPromoted(lineage, next);
+    const groups = groupsOf(arrange(next, cut), cut), order = [...groups.keys()].filter(r => r !== id);
+    const b = before ? order.indexOf(rootOf(before, cut)) : -1, a = after ? order.indexOf(rootOf(after, cut)) : -1;
+    order.splice(b >= 0 ? b : a >= 0 ? a + 1 : order.length, 0, id);
+    return order.flatMap(r => groups.get(r));
+  }
+  function demote(tabs, id) {
+    return tabs.map(t => { if (t.id !== id || !t.promoted) return t; const { promoted, ...rest } = t; return rest; });
+  }
+  // Where a lifted subthread can land in Row 1. With its project's group on screen, only among that
+  // group's tabs (a tab always sits with its project); else between the top-level blocks. `units` are
+  // what the slot moves between (`key`: a whole project group); a folded group only takes it at its end.
+  function liftPlan(blocks, heads, pKey) {
+    const one = e => ({ ids: [e.id], key: '' });
+    if (!blocks) return { project: '', units: heads.map(one), last: '' };
+    const own = pKey && blocks.find(b => b.kind === 'project' && b.key === pKey);
+    if (own) return { project: pKey, units: own.collapsed ? [] : own.items.map(one), last: own.items[own.items.length - 1].id };
+    return { project: '', units: blocks.map(b => b.kind === 'project' ? { ids: b.items.map(e => e.id), key: b.key } : one(b.entry)), last: '' };
+  }
+  function liftTarget(plan, at) { return at < plan.units.length ? { before: plan.units[at].ids[0] } : { after: plan.last }; }
+  // The slot index for a tab whose leading edge is at `lead`: past every unit whose middle it crossed.
+  function slotAt(mids, lead) { return mids.filter(x => x <= lead).length; }
+  // What a dragged tab is doing at height `y`: '' (reordering in its row), 'lift' (an island tab over
+  // Row 1) or 'out' (off the bar, opens a window). An island tab on its way up gets more room before
+  // it counts as out, and below it only leaves past the island itself, not just the bar.
+  function dragZone(y, { top, bottom, island = 0 }, { lift, detach }, was) {
+    if (detach && (y < top - (lift ? 48 : 32) || y > Math.max(bottom, island) + 32)) return 'out';
+    return lift && y < bottom + (was === 'lift' ? 8 : 0) ? 'lift' : '';
+  }
   // ---- Preferences & project grouping ----
   const DEFAULT_PREFS = Object.freeze({
     groupByProject: false,
@@ -779,11 +840,12 @@
     }
     return { blocks, visibleHeads };
   }
-  // Saved tabs: id, title, and the agent and parent when known (never stores project).
-  function stored({ id, title, agent, parent }) {
+  // Saved tabs: id, title, the agent and parent when known, and whether the user moved the
+  // subthread up to Row 1 (never stores project).
+  function stored({ id, title, agent, parent, promoted }) {
     const t = { id, title };
     if (agent) t.agent = agent;
-    if (isThread(id) && isThread(parent) && parent !== id) t.parent = parent;
+    if (isThread(id) && isThread(parent) && parent !== id) { t.parent = parent; if (promoted === true) t.promoted = true; }
     return t;
   }
   function valid(t) { return t && typeof t.id === 'string' && ID.test(t.id) && typeof t.title === 'string' && (t.agent === undefined || AGENT.test(t.agent)); }
@@ -851,9 +913,38 @@
     const heads = entries.filter(e => e.head);
     return (digit === '9' ? heads[heads.length - 1] : heads[Number(digit) - 1])?.id || '';
   }
+  // Pure pop-out helpers (also tested directly under { test: true }).
+  function sessionRoute(id) {
+    return '/?session=' + encodeURIComponent(id) + '&' + WINDOW_FLAG + '=1';
+  }
+  function popupHref(id, href) {
+    const url = new URL(href); url.search = ''; url.hash = '';
+    url.searchParams.set('session', id); url.searchParams.set(WINDOW_FLAG, '1');
+    return url.href;
+  }
+  function clampPopoutFrame(frame, avail) {
+    const w = Math.round(frame.w), h = Math.round(frame.h);
+    let x = Math.round(frame.x), y = Math.round(frame.y);
+    if (avail && Number.isFinite(avail.width) && avail.width >= w) {
+      const left = Number.isFinite(avail.left) ? avail.left : 0;
+      x = Math.round(Math.min(Math.max(x, left), left + avail.width - w));
+    }
+    if (avail && Number.isFinite(avail.height) && avail.height >= h) {
+      const top = Number.isFinite(avail.top) ? avail.top : 0;
+      y = Math.round(Math.min(Math.max(y, top), top + avail.height - h));
+    }
+    return { x, y, w, h };
+  }
+  function resolvePopoutKind({ isWeb, hasElectronBridge, hasNativeOpenSession, isDesktopShell, shellBackendAvailable }) {
+    if (!isWeb) return hasElectronBridge ? 'app' : '';
+    if (hasNativeOpenSession) return 'native';
+    if (!isDesktopShell) return 'browser';
+    return shellBackendAvailable ? 'shell' : '';
+  }
   if (options?.test) return { phoneDevice, phoneView, STRINGS, LANG_NAMES, KEYS, fmt, ancestors, rootOf, arrange, stableDiscovered, discoverFrom, withDiscovered, dropMember, insertTab, addHeads, trimTabs, shown, rowOrder, closing, pickNext,
-    dragPlan, dragPreview, applyDrop, toggleAction, unitGap, rowFacts, lineageFrom, learn, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, easeOut, easeOutInv, stashPick, visiblePlan, shortcutTarget, urgent,
-    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject };
+    dragPlan, dragPreview, applyDrop, toggleAction, unitGap, rowFacts, lineageFrom, learn, cutPromoted, promote, demote, liftPlan, liftTarget, slotAt, dragZone, stored, valid, restoreGroups, restoreSubOrder, islandPlace, islandFollow, easeOut, easeOutInv, stashPick, visiblePlan, shortcutTarget, urgent,
+    DEFAULT_PREFS, parsePrefs, pickLang, restoreCollapsedProjects, PROJECT_COLORS, hashProjectColor, colorLuminance, projectColorFor, restoreProjectColors, closingProject, basenameOfPath, isRemoteFallbackWorkspaceId, projectFromWebSession, visibleOrder, groupHeadsByProject,
+    sessionRoute, popupHref, clampPopoutFrame, resolvePopoutKind };
   if (web && !options.gated) return phoneGate(() => installTabs(navigate, { ...options, gated: true }));
   // Titles stored by older versions for threads without a name; shown in the current language now.
   const OLD_UNTITLED = new Set(['未命名对话']);
@@ -889,7 +980,7 @@
   const groupKey = key + ':groups', subOrderKey = key + ':suborder', learned = new Map(), learnedInfo = new Map(), learnedProject = new Map(), projectNames = new Map(), firstSeen = new Map();
   const expanded = restoreGroups(readStore(groupKey));
   let subOrder = restoreSubOrder(readStore(subOrderKey));
-  let lineage = lineageFrom(new Map(), null, tabs, learned), discovered = [], viewTabs = tabs, entries = [], visibleHeads = [], projectBlocks = null, subRoot = '';
+  let kin = lineageFrom(new Map(), null, tabs, learned), lineage = cutPromoted(kin, tabs), discovered = [], viewTabs = tabs, entries = [], visibleHeads = [], projectBlocks = null, subRoot = '';
   const tabById = id => viewTabs.find(t => t.id === id) || tabs.find(t => t.id === id) || null;
   function syncView() { viewTabs = withDiscovered(tabs, lineage, discovered, subOrder); }
   function blocked(id) { return !!id && (suppressed.has(id) || (suppressed.size > 0 && suppressed.has(rootOf(id, lineage)))); }
@@ -1333,7 +1424,7 @@
   // After the tab list or the lineage changed: every tab records its parent, a subthread tab gets
   // its main thread's tab (`make`), groups sit together, and the oldest tabs go over the limit.
   function regroup(make) {
-    for (const t of tabs) { const p = t.draft ? '' : lineage.get(t.id); if (p) t.parent = p; else delete t.parent; }
+    for (const t of tabs) { const p = t.draft ? '' : kin.get(t.id); if (p) t.parent = p; else delete t.parent; }
     tabs = arrange(addHeads(tabs, lineage, r => blocked(r) || !isThread(r) ? null : make(r)), lineage);
     if (tabs.length > MAX_TABS) tabs = trimTabs(tabs, lineage, active, MAX_TABS);
   }
@@ -1443,7 +1534,7 @@
       prefControls[k].checked = !!prefs[k];
     }
     prefRows.showAgentIcons.hidden = !hasAgentIcons();
-    prefRows.dragToPopout.hidden = !popper;
+    prefRows.dragToPopout.hidden = !popoutKind();
     prefLabels.language.textContent = str.language;
     autoOpt.textContent = str.followApp;
     langSelect.value = prefs.language;
@@ -1535,11 +1626,32 @@
   }, opts);
   // Shown under the pointer while a tab is dragged out of the bar to open it in its own window.
   const ghost = document.createElement('div'); ghost.id = 'ruoyu-chat-tabs-ghost'; ghost.hidden = true;
+  // Brief status pill for pop-out errors (e.g. browser popup blocker or window limit).
+  const noticeEl = document.createElement('div'); noticeEl.id = 'ruoyu-chat-tabs-notice';
+  noticeEl.setAttribute('role', 'status'); noticeEl.setAttribute('aria-live', 'polite'); noticeEl.hidden = true;
+  let noticeTimer = 0;
+  function hideNotice() {
+    clearTimeout(noticeTimer); noticeTimer = 0;
+    noticeEl.classList.remove('rt-notice-open');
+    noticeEl.hidden = true;
+  }
+  function showNotice(text) {
+    if (disposed || !text) return;
+    clearTimeout(noticeTimer);
+    noticeEl.textContent = text;
+    noticeEl.classList.remove('rt-notice-open');
+    noticeEl.hidden = false;
+    const br = bar.getBoundingClientRect();
+    noticeEl.style.top = `${Math.round(Math.max(8, (br.bottom || 40) + 8))}px`;
+    requestAnimationFrame(() => { if (!disposed && !noticeEl.hidden) noticeEl.classList.add('rt-notice-open'); });
+    noticeTimer = setTimeout(hideNotice, 4500);
+  }
+  noticeEl.addEventListener('click', hideNotice, opts);
   if (style) document.head.append(style);
   // CodexHost Web mounts the bar into the conversation column (see webLayout); menus go in a body container.
   let slot = null, overlay = null;
-  if (web) { overlay = web.dom.mount(document.body); overlay?.container.append(menu, ghost, prefsEl); }
-  else { dom.mount(bar, document.body); dom.mount(menu, document.body); dom.mount(ghost, document.body); dom.mount(prefsEl, document.body); }
+  if (web) { overlay = web.dom.mount(document.body); overlay?.container.append(menu, ghost, prefsEl, noticeEl); }
+  else { dom.mount(bar, document.body); dom.mount(menu, document.body); dom.mount(ghost, document.body); dom.mount(prefsEl, document.body); dom.mount(noticeEl, document.body); }
   function webNewChatButton() {
     return document.querySelector('[data-cx-region="topbar"] [data-phone-new-session]')
       || document.querySelector('[data-phone-new-session]');
@@ -1578,45 +1690,96 @@
     web.navigate?.openThread(id).catch(() => {});
   }
   // Popping a tab out into its own window: from the tab menu, or by dragging the tab off the bar.
-  // The Codex desktop app opens the thread in a new window of its own (macOS and Windows alike).
-  // In a browser the page opens a popup window itself. CodexHost's desktop shell refuses new
-  // windows, so there the extension's backend opens one, if the installed package has a backend
-  // (codexhost/backend/): a native window on macOS, an Edge or Chrome app window on Windows.
-  // Otherwise the feature stays hidden.
-  let popper = null;
-  if (!web) popper = window.electronBridge?.sendMessageFromView ? appPopout : null;
-  else if (window.__CODEXHOST_DESKTOP_SHELL__ !== true) popper = browserPopout;
-  else web.backend.invoke('windows/status').then(r => { if (!disposed && r?.available) popper = shellPopout; }, () => {});
+  // Detected by runtime capability rather than host version:
+  // - Codex desktop app: its own open-in-new-window bridge message.
+  // - Electron CodexHost desktop shell (macOS/Windows/Linux): native window.__codexhostWindows.openSession.
+  // - Browser Web UI: window.open popup.
+  // - Legacy pre-Electron CodexHost desktop shell: extension backend windows/open.
+  let shellBackendAvailable = false, shellBackendProbed = false;
+  function popoutKind() {
+    const kind = resolvePopoutKind({
+      isWeb: !!web,
+      hasElectronBridge: !!window.electronBridge?.sendMessageFromView,
+      hasNativeOpenSession: typeof window.__codexhostWindows?.openSession === 'function',
+      isDesktopShell: window.__CODEXHOST_DESKTOP_SHELL__ === true,
+      shellBackendAvailable,
+    });
+    if (web && !kind && window.__CODEXHOST_DESKTOP_SHELL__ === true && !shellBackendProbed) {
+      shellBackendProbed = true;
+      web.backend.invoke('windows/status').then(r => { if (!disposed && r?.available) shellBackendAvailable = true; }, () => {});
+    }
+    return kind;
+  }
+  popoutKind();
+  const errMsg = e => typeof e?.message === 'string' ? e.message.trim() : '';
+  // Promoted tabs in a window of their own: moved back, they return to Row 1.
+  const promotedOut = new Set();
   // The app's own "open in new window" message; it takes the same thread paths as navigation.
   async function appPopout(tab) {
-    window.electronBridge.sendMessageFromView({ type: 'open-in-new-window', path: '/local/' + tab.id });
-    return true;
+    try {
+      window.electronBridge.sendMessageFromView({ type: 'open-in-new-window', path: '/local/' + tab.id });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: errMsg(e) };
+    }
   }
-  function popupUrl(id) {
-    const url = new URL('./', document.baseURI); url.search = ''; url.hash = '';
-    url.searchParams.set('session', id); url.searchParams.set(WINDOW_FLAG, '1');
-    return url.href;
+  async function nativeShellPopout(tab) {
+    try {
+      await window.__codexhostWindows.openSession(sessionRoute(tab.id), tab.title || str.untitled);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: errMsg(e) };
+    }
   }
   async function browserPopout(tab, f) {
-    const win = window.open(popupUrl(tab.id), 'cx-tab-' + tab.id.replace(/\W/g, '_'),
-      `popup,width=${f.w},height=${f.h},left=${f.x},top=${f.y}`);
-    if (win) try { win.opener = null; } catch {}
-    return !!win;
+    try {
+      const win = window.open(popupHref(tab.id, location.href), 'cx-tab-' + tab.id.replace(/\W/g, '_'),
+        `popup,width=${f.w},height=${f.h},left=${f.x},top=${f.y}`);
+      if (!win || win.closed) return { ok: false, reason: 'blocked' };
+      try { win.focus(); } catch {}
+      try { win.opener = null; } catch {}
+      return { ok: true };
+    } catch {
+      return { ok: false, reason: 'blocked' };
+    }
   }
   async function shellPopout(tab, f) {
-    const r = await web.backend.invoke('windows/open', { origin: location.origin, threadId: tab.id,
-      title: tab.title || str.untitled, frame: [f.x, f.y, f.w, f.h] }).catch(() => null);
-    return !!r?.ok;
+    try {
+      const r = await web.backend.invoke('windows/open', { origin: location.origin, threadId: tab.id,
+        title: tab.title || str.untitled, frame: [f.x, f.y, f.w, f.h] });
+      return r?.ok ? { ok: true } : { ok: false, message: typeof r?.error === 'string' ? r.error : '' };
+    } catch (e) {
+      return { ok: false, message: errMsg(e) };
+    }
   }
-  // `at`: the screen point where a dragged tab was dropped. The window opens under it.
+  const popping = new Set();
+  // `at`: the screen point where a dragged tab was dropped. The window opens under it (where supported).
   function popout(id, at) {
-    const tab = tabById(id); if (!tab || !popper || !canPop(tab)) return;
+    const kind = popoutKind();
+    const tab = tabById(id); if (!tab || !kind || !canPop(tab) || popping.has(id)) return;
     const w = Math.round(Math.min(Math.max(innerWidth * 0.7, 640), 1000));
     const h = Math.round(Math.min(Math.max(innerHeight * 0.85, 480), 900));
-    const x = Math.round(at ? at.x - Math.min(160, w / 4) : window.screenX + 48);
-    const y = Math.round(at ? at.y - 14 : window.screenY + 48);
+    const rawX = at ? at.x - Math.min(160, w / 4) : window.screenX + 48;
+    const rawY = at ? at.y - 14 : window.screenY + 48;
+    const frame = clampPopoutFrame({ x: rawX, y: rawY, w, h }, window.screen && {
+      left: window.screen.availLeft, top: window.screen.availTop,
+      width: window.screen.availWidth, height: window.screen.availHeight,
+    });
+    const run = kind === 'app' ? appPopout : kind === 'native' ? nativeShellPopout : kind === 'browser' ? browserPopout : shellPopout;
+    popping.add(id);
     // The thread moves to the new window, as a browser tab dragged out of its window does.
-    popper(tab, { x, y, w, h }).then(ok => { if (ok && !disposed) close(id); });
+    run(tab, frame).then(res => {
+      popping.delete(id);
+      if (disposed) return;
+      if (res?.ok) {
+        if (tabById(id)?.promoted) promotedOut.add(id); else promotedOut.delete(id);
+        close(id);
+      }
+      else showNotice(res?.reason === 'blocked' ? str.popoutBlocked : res?.message ? `${str.popoutFailed} ${res.message}` : str.popoutFailed);
+    }, () => {
+      popping.delete(id);
+      if (!disposed) showNotice(str.popoutFailed);
+    });
   }
   // A new chat has no thread yet; in the Codex app, neither has one started in this session
   // until it gets its real id.
@@ -1674,7 +1837,7 @@
     const next = hostTone();
     if (next === tone) return;
     tone = next;
-    for (const el of [bar, menu, prefsEl, ghost]) el.dataset.tone = tone;
+    for (const el of [bar, menu, prefsEl, ghost, noticeEl]) el.dataset.tone = tone;
   }
   const toneWatch = new MutationObserver(syncTone);
   for (const el of [document.documentElement, document.body]) {
@@ -1901,13 +2064,17 @@
     if (!ids.size) return;
     const order = prefs.groupByProject ? visibleOrder(visibleHeads, entries) : entries.map(e => e.id), was = active;
     for (const x of ids) { suppressed.add(x); gone.delete(x); }
+    // A promoted tab that closes stops being promoted: its thread goes back to its parent's stack.
+    // The next selection is still picked by the groups as they were on screen.
+    const groupedBy = lineage;
     tabs = tabs.filter(t => !ids.has(t.id));
+    lineage = cutPromoted(kin, tabs);
     syncView(); persist();
     if (ids.has(goneId)) hideGone();
     if (ids.has(was)) {
       active = ''; pending = null;
       const opened = new Set(tabs.map(t => t.id));
-      const next = prefer && !ids.has(prefer) && opened.has(prefer) ? prefer : pickNext(order, ids, was, lineage, opened) || tabs[0]?.id;
+      const next = prefer && !ids.has(prefer) && opened.has(prefer) ? prefer : pickNext(order, ids, was, groupedBy, opened) || tabs[0]?.id;
       if (next) go(next); else newChat();
     }
     render(); layout();
@@ -2072,7 +2239,9 @@
       if ((n.open.getAttribute('aria-current') || '') !== wantCur) {
         if (wantCur) n.open.setAttribute('aria-current', wantCur); else n.open.removeAttribute('aria-current');
       }
-      const of = e.head ? '' : fmt(str.subOf, { t: titleOf(e.parent) || titleOf(e.root) });
+      // A subthread moved up to Row 1 still says whose it is, when the parent has a tab.
+      const upFrom = e.head && tab.promoted ? titleOf(tab.parent) : '';
+      const of = e.head ? upFrom && fmt(str.subOf, { t: upFrom }) : fmt(str.subOf, { t: titleOf(e.parent) || titleOf(e.root) });
       if ((n.open.getAttribute('aria-description') || '') !== of) { if (of) n.open.setAttribute('aria-description', of); else n.open.removeAttribute('aria-description'); }
       const keyHint = prefs.shortcuts && e.head ? shortcut(headIndex.get(e.id), visibleHeads.length) : '';
       const tip = [title, of, n.agentName, keyHint].filter(Boolean).join(' · ');
@@ -2226,8 +2395,8 @@
     const { left: x, tether } = islandPlace(br.width, center, iw);
     return { root: subRoot, headEl, left, width: br.width, center, iw, x, tether };
   }
-  function alignSub() {
-    if (drag?.moved) return;
+  function alignSub(force) {
+    if (drag?.moved && force !== true) return;
     const anchor = subAnchorLayout(); if (!anchor) return;
     // Parent tab scrolled out of Row 1's view: the island waits out of sight instead of pointing at nothing
     // (unless it has focus).
@@ -2246,6 +2415,51 @@
     const f = islandFollow(anchor, dx);
     subBar.style.translate = f.dx ? `${f.dx}px` : '';
     subBar.style.setProperty('--rt-sub-tether', `${f.tether}px`);
+  }
+  // Change Row 1 and slide everything on it, the island included, from where it was painted (FLIP).
+  // `from`: painted lefts for elements that come from elsewhere.
+  function slideRow(change, from = new Map()) {
+    const els = new Set([...list.children].filter(el => !el.classList.contains('rt-proj-ghost'))
+      .flatMap(el => el.classList.contains('rt-proj-group') ? [el, ...[...el.children].filter(c => !c.classList.contains('rt-proj-head'))] : [el]));
+    if (!subBar.hidden) els.add(subBar);
+    for (const el of from.keys()) els.add(el);
+    const before = new Map([...els].map(el => [el, from.get(el) ?? el.getBoundingClientRect().left]));
+    for (const el of els) { const s = settling.get(el); if (s) { settling.delete(el); s.animation.cancel(); } }
+    change();
+    if (!motionOk()) return;
+    const dx = new Map();
+    for (const el of els) if (el.isConnected && !(el === subBar && subBar.hidden)) dx.set(el, before.get(el) - el.getBoundingClientRect().left);
+    for (const [el, d] of dx) {
+      // Inside a container that slides too, only the difference is the element's own.
+      let up = el.parentElement;
+      while (up && up !== bar && !dx.has(up)) up = up.parentElement;
+      settle(el, d - (dx.get(up) || 0));
+    }
+  }
+  // Move a subthread up to Row 1 as a main tab, or back under its parent. Only the bar's own record
+  // changes. `paintedAt`: where a dragged tab was let go.
+  const canPromote = id => tabs.some(t => t.id === id) && lineage.has(id);
+  function promoteTab(id, to, paintedAt) {
+    const item = nodes.get(id)?.item; if (!item || !canPromote(id)) return;
+    const focused = item.contains(document.activeElement);
+    slideRow(() => {
+      liftSlot?.remove();
+      tabs = promote(tabs, lineage, id, to);
+      // The island may fade out now, as a copy of what it shows: the tab that left is not in it.
+      item.style.visibility = 'hidden';
+      refresh();
+      item.style.visibility = '';
+      if (paintedAt === undefined) reveal(item);
+    }, new Map([[item, paintedAt ?? item.getBoundingClientRect().left]]));
+    if (focused && !item.contains(document.activeElement)) nodes.get(id)?.open.focus({ preventScroll: true });
+  }
+  function demoteTab(id) {
+    slideRow(() => {
+      tabs = demote(tabs, id);
+      // The parent gets its tab back if it was just closed.
+      suppressed.delete(id); suppressed.delete(rootOf(id, cutPromoted(kin, tabs)));
+      refresh();
+    });
   }
   function reveal(item) {
     const box = item?.closest('.rt-list'); if (!box) return;
@@ -2328,7 +2542,7 @@
       tabs.push(agent ? { id, title, agent } : { id, title });
     }
     // The Codex desktop app's sidebar reports no parents: tabs only group by what they remember.
-    lineage = lineageFrom(new Map(), null, tabs, learned);
+    kin = lineageFrom(new Map(), null, tabs, learned); lineage = cutPromoted(kin, tabs);
     regroup(r => ({ id: r, title: byId.get(r)?.getAttribute(attr + 'title') || '' }));
     discovered = []; syncView();
     render(); persist(); layout();
@@ -2427,7 +2641,7 @@
       const fromApi = projectFromWebSession(session, projectNames);
       if (fromApi !== undefined) applyProjectState(session.id, fromApi);
     }
-    lineage = lineageFrom(rows, tree, tabs, learned);
+    kin = lineageFrom(rows, tree, tabs, learned); lineage = cutPromoted(kin, tabs);
     active = id; release();
     const draft = tabs.find(t => t.draft);
     if (draft && current && !blank && !group && lastActive === draft.id && !tabs.some(t => t !== draft && t.id === current)) {
@@ -2465,7 +2679,7 @@
     regroup(make);
     // Live subthreads known from the sidebar or thread tree, so main tabs carry their badge even
     // before any subthread is clicked open. Keep discovery order stable via `firstSeen`.
-    const disc = discoverFrom(rows, tree, learnedInfo, lineage, goneIds, goneId, overflowParents, nid => webInfo(nid, rows, session));
+    const disc = discoverFrom(rows, tree, learnedInfo, kin, goneIds, goneId, overflowParents, nid => webInfo(nid, rows, session));
     discovered = stableDiscovered(disc, firstSeen);
     syncView();
     // The island opens only from the badge: the sidebar's expand and collapse of a row is not followed.
@@ -2481,7 +2695,10 @@
     // Clear first: a main thread popped out a moment ago must get its tab back with its subthread.
     suppressed.clear();
     if (!tabs.some(t => t.id === r.id)) {
-      tabs = insertTab(tabs, { id: r.id, title: typeof r.title === 'string' ? r.title.slice(0, 300) : '' }, entries, lineage);
+      const back = { id: r.id, title: typeof r.title === 'string' ? r.title.slice(0, 300) : '' };
+      if (promotedOut.delete(r.id)) back.promoted = true;
+      tabs = insertTab(tabs, back, entries, lineage);
+      lineage = cutPromoted(kin, tabs);
       regroup(x => ({ id: x, title: '' }));
       syncView();
       persist();
@@ -2612,6 +2829,41 @@
       next.to = -1;  // Retarget every neighbour even when the pointer hasn't crossed a midpoint.
     }
   }
+  // An island tab dragged up over Row 1: a slot opens where it would land and follows the pointer,
+  // the tabs around it make room, and a chip with the title is in hand. The slot is an unseen copy
+  // of the tab, so it is as wide as the tab will be and nothing moves on release.
+  let liftSlot = null;
+  function liftEnter(d) {
+    liftSlot = inertClone(d.item, 'rt-slot');
+    liftSlot.classList.remove('rt-child', 'rt-nested', 'rt-lifted'); liftSlot.style.translate = '';
+    const plan = liftPlan(projectBlocks, visibleHeads, prefs.groupByProject ? projectOf(d.id)?.key || '' : '');
+    const box = plan.project ? projNodes.get(plan.project).wrap : list;
+    const els = plan.units.map(u => u.key ? projNodes.get(u.key).wrap : nodes.get(u.ids[0]).item);
+    const dir = getComputedStyle(list).direction === 'rtl' ? -1 : 1;
+    slideRow(() => {
+      // Measured with the slot at the end: the tabs already have the widths they keep, and the
+      // places they take without it.
+      box.append(liftSlot);
+      const shift = box === list ? 0 : box.offsetLeft;
+      d.lift = { plan, box, els, dir, at: els.length, mids: els.map(el => dir * (shift + el.offsetLeft + el.offsetWidth / 2)), width: liftSlot.offsetWidth };
+      const at = liftAt(d);
+      if (at !== d.lift.at) { d.lift.at = at; box.insertBefore(liftSlot, els[at]); }
+      alignSub(true);
+    });
+  }
+  function liftAt(d) {
+    const x = d.x - list.getBoundingClientRect().left + list.scrollLeft;
+    return slotAt(d.lift.mids, d.lift.dir * x - d.lift.width / 2);
+  }
+  function liftMove(d) {
+    const at = liftAt(d); if (at === d.lift.at) return;
+    d.lift.at = at;
+    slideRow(() => { d.lift.box.insertBefore(liftSlot, d.lift.els[at] || null); alignSub(true); });
+  }
+  function liftLeave(d) {
+    d.lift = null;
+    slideRow(() => { liftSlot?.remove(); alignSub(true); });
+  }
   bar.addEventListener('pointerdown', e => {
     if (drag) endDrag(true);  // the release of the previous press never arrived
     // Ctrl-click is a right-click on macOS: leave it to the contextmenu handler.
@@ -2628,11 +2880,11 @@
     if (!drag || e.pointerId !== drag.pointerId) return;
     if (!(e.buttons & 1)) return endDrag(true);
     drag.x = e.clientX; drag.y = e.clientY; drag.sx = e.screenX; drag.sy = e.screenY;
-    // Only where tabs can be dragged out does a vertical move start a drag.
-    const canDetach = !!popper && prefs.dragToPopout;
-    const moved = canDetach ? Math.hypot(drag.x - drag.startX, drag.y - drag.startY) : Math.abs(drag.x - drag.startX);
+    // Only where a tab can be dragged out, or up to Row 1, does a vertical move start a drag.
+    const can = { detach: !!popoutKind() && prefs.dragToPopout, lift: drag.list === subList && canPromote(drag.id) };
+    const moved = can.detach || can.lift ? Math.hypot(drag.x - drag.startX, drag.y - drag.startY) : Math.abs(drag.x - drag.startX);
     if (!drag.moved) { if (moved < 5) return; startDrag(); if (!drag.moved) return; }
-    if (canDetach) detachCheck();
+    if (can.detach || can.lift) zoneCheck(can);
     dragUpdate();
   }, opts);
   bar.addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pointerId) endDrag(true); }, opts);
@@ -2859,14 +3111,18 @@
     // right" goes by the tabs shown in the same row. Targets are worked out again when an item runs.
     const order = currentRowOrder(id), entry = entries.find(e => e.id === id), kids = entry?.head ? entry.kids : 0;
     const opened = !tab.discovered;
+    // Between the island and Row 1: a subthread goes up right behind its main thread's tab, and back.
+    const level = !entry?.head && canPromote(id) ? [str.toMain, () => promoteTab(id, { after: rootOf(id, lineage) }), true]
+      : tab.promoted && kin.has(id) ? [str.toParent, () => demoteTab(id), true] : null;
     const actions = [
       [kids ? str.closeGroup : str.close, () => close(id), opened || id === goneId],
       [str.closeOthers, () => closeKind(id, 'others'), closing(tabs, lineage, id, 'others', order).size > 0],
       [str.closeRight, () => closeKind(id, 'right'), closing(tabs, lineage, id, 'right', order).size > 0],
       [str.closeAll, () => closeKind(id, 'all'), tabs.length > 0],
       null,
-      ...kids ? [[fmt(entry.open ? str.subsHide : str.subsShow, { n: kids }), () => toggleGroup(id), true], null] : [],
-      ...popper && !isGroup(id) ? [[str.newWindow, () => popout(id), canPop(tab)]] : [],
+      ...kids ? [[fmt(entry.open ? str.subsHide : str.subsShow, { n: kids }), () => toggleGroup(id), true]] : [],
+      ...level ? [level] : [], ...kids || level ? [null] : [],
+      ...popoutKind() && !isGroup(id) ? [[str.newWindow, () => popout(id), canPop(tab)]] : [],
       // A new chat has no thread yet, so no thread menu either.
       ...draft ? [] : [!hasRow ? [str.noRow, null, false]
         // A room's menu (pin, rename, delete) opens at its sidebar row. In the Codex desktop app it
@@ -2959,7 +3215,8 @@
   }, { capture: true, signal: abort.signal });
   function restoreFocus() {
     const from = menuFrom; menuFrom = null;
-    const el = [from?.el, nodes.get(from?.id)?.open, projNodes.get(from?.project)?.head, bar.querySelector('.rt-active .rt-open')]
+    const el = [from?.el, nodes.get(from?.id)?.open, projNodes.get(from?.project)?.head, bar.querySelector('.rt-active .rt-open'),
+      bar.querySelector('.rt-ancestor-active .rt-open')]
       .find(e => e?.isConnected && e !== document.body && !menu.contains(e));
     el?.focus({ preventScroll: true });
   }
@@ -3097,11 +3354,12 @@
     d.startX = d.item.getBoundingClientRect().left + d.grabX - parentTranslation(d);
     const edge = 36, step = () => {
       if (drag !== d) return;
-      const r = d.list.getBoundingClientRect();
+      const box = d.lift ? list : d.list, r = box.getBoundingClientRect();
       const v = d.x < r.left + edge ? -(r.left + edge - d.x) : d.x > r.right - edge ? d.x - (r.right - edge) : 0;
-      const scrolling = v && d.list.scrollWidth > d.list.clientWidth;
-      if (scrolling) d.list.scrollLeft += Math.max(-14, Math.min(14, v / 2.5));
+      const scrolling = v && box.scrollWidth > box.clientWidth;
+      if (scrolling) box.scrollLeft += Math.max(-14, Math.min(14, v / 2.5));
       if (scrolling || d.movingParent) dragUpdate();
+      if (scrolling && d.lift) alignSub(true);
       // Selection can change between the press and the drag threshold. Follow the
       // actual slide of the other tab or its project, even with the pointer at rest.
       if (d.sub && d.id !== d.sub.root) {
@@ -3113,19 +3371,22 @@
   }
   // A tab dragged well above or below the bar is about to leave it: the others slide back, and a
   // chip with its title follows the pointer. Releasing there opens the thread in a new window.
-  function detachCheck() {
-    const d = drag, r = bar.getBoundingClientRect();
-    const out = d.y > r.bottom + 32 || d.y < r.top - 32;
-    if (out !== !!d.out) {
-      d.out = out;
-      bar.classList.toggle('rt-detaching', out);
-      if (out) {
+  // An island tab over Row 1 gets the same chip, and a slot in the row instead of a window.
+  function zoneCheck(can) {
+    const d = drag, r = bar.getBoundingClientRect(), was = d.zone || '';
+    const zone = dragZone(d.y, { top: r.top, bottom: r.bottom, island: d.list === subList ? subBar.getBoundingClientRect().bottom : 0 }, can, was);
+    if (zone !== was) {
+      d.zone = zone; d.out = zone === 'out';
+      if (was === 'lift') liftLeave(d);
+      if (zone === 'lift') liftEnter(d);
+      bar.classList.toggle('rt-detaching', !!zone);
+      if (zone) {
         const tab = tabById(d.id), logo = prefs.showAgentIcons ? agentIcon(tab?.agent) : null;
         ghost.replaceChildren(...(logo ? [logo] : []), Object.assign(document.createElement('span'), { textContent: tab?.title || str.untitled }));
       }
-      ghost.hidden = !out;
+      ghost.hidden = !zone;
     }
-    if (out) ghost.style.transform = `translate(${Math.round(d.x + 12)}px, ${Math.round(d.y + 8)}px)`;
+    if (zone) ghost.style.transform = `translate(${Math.round(d.x + 12)}px, ${Math.round(d.y + 8)}px)`;
   }
   // The pointer is in viewport coordinates, but the drag limits move with the container.
   function parentTranslation(d) {
@@ -3135,7 +3396,8 @@
   }
   function dragUpdate() {
     const d = drag;
-    if (d.out) {
+    if (d.out || d.lift) {
+      if (d.lift) liftMove(d);
       for (const el of d.items) el.style.translate = '';
       if (d.sub) subBar.style.setProperty('--rt-sub-tether', `${d.sub.tether}px`);
       d.to = d.from;
@@ -3173,6 +3435,9 @@
     if (detach) commit = false;
     bar.classList.remove('rt-detaching'); ghost.hidden = true;
     unmark(document.documentElement, 'dragging');
+    // Let go over Row 1: the slot becomes the tab. Cancelled there: the row closes up again.
+    const lift = d.lift, landing = lift && commit ? { to: liftTarget(lift.plan, lift.at), left: liftSlot.getBoundingClientRect().left } : null;
+    if (lift && !landing) liftLeave(d);
     const moved = commit && d.to !== d.from;
     // A neighbour may still be sliding. Record each unit as painted, including project
     // wrappers (never their children too) and each member of a Row 2 subtree.
@@ -3189,6 +3454,10 @@
     // so the one refresh below measures the final slots without any residual motion.
     bar.classList.remove('rt-reordering');
     for (const el of d.items) el.style.translate = '';
+    if (landing) {
+      for (const el of d.els) el.classList.remove('rt-lifted');
+      return promoteTab(d.id, landing.to, landing.left);
+    }
     lastSubPlace = '';  // The preview moved the tether: let the refresh write the island's place again.
     refresh();
     if (!detach && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -3293,14 +3562,14 @@
   function dispose() {
     if (disposed) return;
     disposed = true;
-    if (drag) cancelAnimationFrame(drag.raf); drag = null;
+    if (drag) cancelAnimationFrame(drag.raf); drag = null; liftSlot?.remove();
     stopSettling();
     for (const p of projNodes.values()) clearTimeout(p.enterTimer);
     clearInterval(interval); clearInterval(subWatch); clearTimeout(timer); dropIslandOut(); islandIn?.cancel(); for (const k of [...projMotion.keys()]) dropProjMotion(k);
     observer.disconnect(); groupWatch.disconnect(); langWatch.disconnect(); toneWatch.disconnect(); resized.disconnect(); abort.abort();
     for (const stop of unsubscribe) try { stop(); } catch {}
     unmark(document.documentElement, 'dragging'); unmark(spaced, 'space');
-    hideGone(); hidePrefs(false); bar.remove(); menu.remove(); ghost.remove(); prefsEl.remove(); style?.remove(); slot?.dispose(); overlay?.dispose();
+    hideGone(); hidePrefs(false); hideNotice(); bar.remove(); menu.remove(); ghost.remove(); prefsEl.remove(); noticeEl.remove(); style?.remove(); slot?.dispose(); overlay?.dispose();
     (ext || web)?.signal.removeEventListener('abort', dispose);
     if (window.__ruoyuTabs === instance) delete window.__ruoyuTabs;
   }

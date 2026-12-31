@@ -649,3 +649,90 @@ test('a folding group\'s ghost out-ranks .rt-proj-group, so it leaves the row\'s
     if (/position|margin/.test(m[0])) assert.ok(m.index < at, m[0].slice(0, 60));
   }
 });
+
+// ---- Subthreads moved up to Row 1 ----
+const FAMILY = () => [...T('a', 'b'), { id: 'a1', title: 'A1', parent: 'a' }, { id: 'a11', title: 'A11', parent: 'a1' }, { id: 'a2', title: 'A2', parent: 'a' }, ...T('c')];
+const KIN = L({ a1: 'a', a11: 'a1', a2: 'a' });
+
+test('promote: a subthread leads a group of its own, with its descendants, where it was dropped', () => {
+  for (const [to, order] of [
+    [{ before: 'a' }, ['a1', 'a11', 'a', 'a2', 'b', 'c']],
+    [{ before: 'c' }, ['a', 'a2', 'b', 'a1', 'a11', 'c']],
+    [{ after: 'a' }, ['a', 'a2', 'a1', 'a11', 'b', 'c']],
+    [{}, ['a', 'a2', 'b', 'c', 'a1', 'a11']],
+    [{ before: 'gone' }, ['a', 'a2', 'b', 'c', 'a1', 'a11']],
+  ]) {
+    const tabs = m.promote(FAMILY(), KIN, 'a1', to);
+    eq(ids(tabs), order, JSON.stringify(to));
+    const lineage = m.cutPromoted(KIN, tabs);
+    assert.equal(m.rootOf('a1', lineage), 'a1');
+    assert.equal(m.rootOf('a11', lineage), 'a1');
+    const heads = m.shown(tabs, lineage, 'a1', () => true).filter(e => e.head);
+    eq(heads.map(e => [e.id, e.kids]).sort(), [['a', 1], ['a1', 1], ['b', 0], ['c', 0]]);
+  }
+  // Not a subthread, or not an opened tab: nothing changes.
+  const tabs = FAMILY();
+  assert.equal(m.promote(tabs, KIN, 'b', { before: 'a' }), tabs);
+  assert.equal(m.promote(tabs, KIN, 'x', {}), tabs);
+  assert.equal(KIN.get('a1'), 'a', 'the real relation is untouched');
+});
+
+test('a promoted tab acts as a main tab: shortcuts, close actions, badges; demote puts it back', () => {
+  const tabs = m.promote(FAMILY(), KIN, 'a1', { before: 'b' }), lineage = m.cutPromoted(KIN, tabs);
+  const entries = m.shown(tabs, lineage, 'a1', () => false);
+  assert.equal(m.shortcutTarget(entries, '2'), 'a1');
+  const close = (id, kind) => [...m.closing(tabs, lineage, id, kind, m.rowOrder(entries, id))].sort();
+  eq(close('a', 'close'), ['a', 'a2'], 'closing the parent leaves the promoted tab');
+  eq(close('a1', 'close'), ['a1', 'a11']);
+  eq(close('a1', 'others'), ['a', 'a2', 'b', 'c']);
+  eq(close('a1', 'right'), ['b', 'c']);
+  // No tab is made for the parent when only the promoted tab is left.
+  const alone = tabs.filter(t => t.id === 'a1');
+  eq(ids(m.addHeads(alone, m.cutPromoted(KIN, alone), id => ({ id, title: '' }))), ['a1']);
+  // A discovered copy of a promoted thread is not listed again under its parent.
+  eq(ids(m.withDiscovered(tabs, lineage, [{ id: 'a1', title: '' }, { id: 'a3', title: '' }], {})).filter(x => x === 'a1'), ['a1']);
+  const back = m.demote(tabs, 'a1');
+  assert.ok(!back.some(t => 'promoted' in t));
+  assert.equal(m.rootOf('a11', m.cutPromoted(KIN, back)), 'a');
+});
+
+test('the promotion is saved on the tab, only together with its parent', () => {
+  const [t] = m.promote(FAMILY(), KIN, 'a1', { before: 'a' });
+  eq(m.stored(t), { id: 'a1', title: 'A1', parent: 'a', promoted: true });
+  eq(m.stored(m.stored(t)), { id: 'a1', title: 'A1', parent: 'a', promoted: true });
+  eq(m.stored({ id: 'a1', title: '', promoted: true }), { id: 'a1', title: '' });
+  eq(m.stored({ id: 'a1', title: '', parent: 'a', promoted: 'yes' }), { id: 'a1', title: '', parent: 'a' });
+});
+
+test('liftPlan keeps a lifted tab with its project, else between the blocks', () => {
+  const h = id => ({ id }), blocks = [
+    { kind: 'project', key: 'p', items: [h('a'), h('b')] }, { kind: 'tab', entry: h('u') }, { kind: 'project', key: 'q', collapsed: true, items: [h('c')] }];
+  const flat = m.liftPlan(null, [h('a'), h('b')], '');
+  eq([0, 1, 2].map(k => m.liftTarget(flat, k)), [{ before: 'a' }, { before: 'b' }, { after: '' }]);
+  const own = m.liftPlan(blocks, [], 'p');
+  assert.equal(own.project, 'p');
+  eq([0, 1, 2].map(k => m.liftTarget(own, k)), [{ before: 'a' }, { before: 'b' }, { after: 'b' }]);
+  eq(m.liftTarget(m.liftPlan(blocks, [], 'q'), 0), { after: 'c' });
+  for (const p of ['', 'elsewhere']) {
+    const top = m.liftPlan(blocks, [], p);
+    eq([top.project, ...[0, 1, 2, 3].map(k => m.liftTarget(top, k))], ['', { before: 'a' }, { before: 'u' }, { before: 'c' }, { after: '' }]);
+  }
+  eq([-50, 50, 149, 150, 900].map(x => m.slotAt([50, 150], x)), [0, 1, 1, 2, 2]);
+});
+
+test('dragZone: up from the island means Row 1 long before it means a window', () => {
+  const box = { top: 40, bottom: 78, island: 118 }, both = { lift: true, detach: true };
+  const at = (y, can = both, was = '') => m.dragZone(y, box, can, was);
+  eq([100, 117, 149].map(y => at(y)), ['', '', ''], 'on the island, and just below it');
+  assert.equal(at(151), 'out');
+  eq([77, 40, 5, -7].map(y => at(y)), ['lift', 'lift', 'lift', 'lift']);
+  assert.equal(at(-9), 'out');
+  // Hysteresis at the row's lower edge.
+  eq([at(82), at(82, both, 'lift'), at(87, both, 'lift')], ['', 'lift', '']);
+  // Without pop-out windows, up is always Row 1.
+  assert.equal(at(-200, { lift: true, detach: false }), 'lift');
+  // Row 1's own tabs keep their 32 px either way.
+  const row = { lift: false, detach: true };
+  eq([60, 9, 7].map(y => at(y, row)), ['', '', 'out']);
+  assert.equal(m.dragZone(111, { top: 40, bottom: 78 }, row, ''), 'out');
+});

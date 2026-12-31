@@ -2265,3 +2265,93 @@ test('Project motion: with reduced motion a group folds and unfolds at once', ()
     assert.equal(animations.length, 0);
   } finally { dispose(); }
 });
+
+function promoteEnv(t, extra = {}) {
+  const env = createStrictEnv({ host: 'web', initialStore: {
+    'ruoyu-horizontal-tabs:v1': JSON.stringify([{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'One', parent: 'p1' }, { id: 's2', title: 'Two', parent: 'p1' }, { id: 'z', title: 'Zed' }]),
+    'ruoyu-horizontal-tabs:v1:groups': JSON.stringify({ p1: true }), ...extra } });
+  addWebWorkspace(env, 'ws', 'Work', [{ id: 'p1', title: 'Parent' }, { id: 's1', title: 'One', parent: 'p1' }, { id: 's2', title: 'Two', parent: 'p1' }, { id: 'z', title: 'Zed' }]);
+  env.setWebSession({ id: 'p1', title: 'Parent' });
+  t.after(env.start());
+  const [list, subList] = env.doc.querySelectorAll('.rt-list');
+  const row = () => list.children.map(i => i.dataset.id), sub = () => subList.children.map(i => i.dataset.id);
+  const item = id => env.doc.querySelectorAll('.rt-item').find(i => i.dataset.id === id);
+  const saved = () => JSON.parse(env.store.get('ruoyu-horizontal-tabs:v1'));
+  const pick = (id, label) => {
+    const open = item(id).querySelector('.rt-open'); open.focus();
+    open.dispatchEvent({ type: 'keydown', key: 'F10', shiftKey: true, bubbles: true });
+    const b = env.doc.querySelector('#ruoyu-chat-tabs-menu').querySelectorAll('button').find(x => x.textContent === label);
+    if (b) b.dispatchEvent({ type: 'click', bubbles: true, detail: 0 });
+    return !!b;
+  };
+  return { env, list, row, sub, item, saved, pick };
+}
+
+test('Promote (Web): the keyboard menu moves a subthread to Row 1 and back, and it survives a restart', t => {
+  const { env, row, sub, item, saved, pick } = promoteEnv(t);
+  eq([row(), sub()], [['p1', 'z'], ['s1', 's2']]);
+  assert.ok(!pick('p1', 'Move to main row'), 'main tabs have no such command');
+  assert.ok(pick('s1', 'Move to main row'));
+  eq([row(), sub()], [['p1', 's1', 'z'], ['s2']]);
+  assert.ok(env.doc.activeElement === item('s1').querySelector('.rt-open'), 'focus goes with the tab');
+  assert.equal(item('p1').querySelector('.rt-kids-n').textContent, '1');
+  assert.equal(item('s1').querySelector('.rt-open').getAttribute('aria-description'), 'Subthread of Parent');
+  eq(saved().find(x => x.id === 's1'), { id: 's1', title: 'One', parent: 'p1', promoted: true }, 'saved on the tab');
+  // Refreshes and a restart keep it, although the sidebar still reports the parent.
+  env.triggerMutation();
+  eq(row(), ['p1', 's1', 'z']);
+  const again = promoteEnv(t, { 'ruoyu-horizontal-tabs:v1': env.store.get('ruoyu-horizontal-tabs:v1') });
+  eq([again.row(), again.sub()], [['p1', 's1', 'z'], ['s2']]);
+  assert.ok(again.pick('s1', 'Move back under parent thread'));
+  eq([again.row(), again.sub().sort()], [['p1', 'z'], ['s1', 's2']]);
+  assert.ok(!again.saved().some(x => x.promoted));
+});
+
+test('Promote (Web): closing a promoted tab returns the thread to its parent; closing the parent leaves the tab', t => {
+  const a = promoteEnv(t);
+  a.pick('s1', 'Move to main row');
+  a.item('s1').querySelector('.rt-close').click();
+  eq([a.row(), a.sub()], [['p1', 'z'], ['s1', 's2']]);
+  assert.ok(a.item('s1').classList.contains('rt-stashed'));
+  const b = promoteEnv(t);
+  b.pick('s1', 'Move to main row');
+  b.item('p1').querySelector('.rt-close').click();
+  eq(b.row(), ['s1', 'z']);
+  // Moving it back then brings the parent's tab back too.
+  b.pick('s1', 'Move back under parent thread');
+  eq(b.row(), ['p1', 'z']);
+});
+
+test('Promote (Web): dragging up opens a slot in Row 1 and drops there; Escape and the island cancel; no window opens', t => {
+  const { env, list, row, sub, item, saved } = promoteEnv(t);
+  const bar = env.doc.querySelector('#ruoyu-chat-tabs'), island = env.doc.querySelector('.rt-sub');
+  const slot = () => env.doc.querySelector('.rt-slot'), chip = env.doc.querySelector('#ruoyu-chat-tabs-ghost');
+  bar.setRect({ left: 0, top: 40, width: 920, height: 38 });
+  island.setRect({ left: 10, top: 84, width: 200, height: 34 });
+  list.setRect({ left: 0, width: 900 });
+  item('p1').setRect({ left: 0, width: 200 }); item('z').setRect({ left: 200, width: 200 });
+  const at = (el, type, x, y) => el.dispatchEvent({ type: 'pointer' + type, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 2, bubbles: true });
+  const grab = () => { at(item('s1'), 'down', 60, 100); };
+  grab();
+  at(bar, 'move', 62, 60);
+  assert.ok(slot() && !chip.hidden && bar.classList.contains('rt-detaching'));
+  at(bar, 'move', 230, 60);
+  assert.equal(list.children.indexOf(slot()), 1);
+  at(bar, 'move', 62, 100);
+  assert.ok(!slot() && chip.hidden, 'back on the island');
+  at(bar, 'move', 230, 60);
+  env.doc.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+  assert.ok(!slot() && chip.hidden);
+  eq([row(), sub()], [['p1', 'z'], ['s1', 's2']]);
+  grab();
+  at(bar, 'move', 230, 60);
+  at(bar, 'move', 230, 0);
+  assert.ok(slot(), 'overshooting the row a little still lands in it');
+  at(bar, 'up', 230, 0);
+  assert.ok(!slot() && chip.hidden && !bar.classList.contains('rt-detaching'));
+  eq(row(), ['p1', 's1', 'z']);
+  assert.equal(saved().find(x => x.id === 's1').promoted, true);
+  assert.equal(env.popoutCalls.length, 0);
+  assert.ok(!item('s1').classList.contains('rt-lifted'));
+  assert.ok(!item('s1').style.visibility);
+});
