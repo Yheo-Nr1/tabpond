@@ -27,6 +27,8 @@
 With four or five threads going at once, I kept scrolling the sidebar to find the one I had open a minute ago. TabPond is built primarily as a plugin for [CodexHost](https://github.com/BytePioneer-AI/codex-host) (its desktop app and Web UI), where new features land first. The Codex desktop app stays supported and updated too. Nothing in `/Applications` is modified.
 
 > [!NOTE]
+> **New in 1.14: Codex Tabs is now TabPond.** Drag an opened subthread up from the island and it becomes a main tab. Pop-out windows work again in current CodexHost, and its desktop app on macOS and Windows opens them as native windows. CodexHost 0.69.0 or later is recommended.
+>
 > **New in 1.13: subthreads moved into an island.** In CodexHost, a thread's delegations and handoffs used to take up a second row of tabs. Now they live in a small glass island that hangs under their parent tab and floats over the conversation, so the bar stays one row tall and the chat below doesn't move. Subthreads you haven't opened wait in a stack of agent logos at the island's left end. The island stays shut until you click the count on the parent tab. [More below](#subthreads).
 >
 > Dragging was rewritten too: a dropped tab settles without overshooting, a project group moves as one block, and if you grab a tab again before the others finish sliding, they carry on from where they are. In CodexHost Web, right-clicking a project group now offers **New chat in this project**. Every [release](https://github.com/yuanruoyu515/tabpond/releases/latest) carries a ready-made plugin zip and a standalone package.
@@ -129,7 +131,7 @@ In **CodexHost Web**, right-click a group name and choose **New chat in this pro
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/settings-en-dark.png">
-    <img alt="Tab bar settings, opened from the duck button next to +: switches for Group by project, Agent icons, ⌘1–⌘9 shortcuts and Drag off to pop out, all on, and Language set to Follow app" src="assets/settings-en.png" width="600">
+    <img alt="Tab bar settings, opened from the duck button next to +: switches for Group by project, Agent icons, ⌘1–⌘9 shortcuts and Drag off to pop out, all on, Language set to Follow app, and the author’s GitHub and Threads links at the bottom" src="assets/settings-en.png" width="600">
   </picture>
 </p>
 

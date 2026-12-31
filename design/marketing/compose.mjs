@@ -15,7 +15,7 @@ const CROPS = {            // x, y, w, h in CSS px of the 1320x760 shot; dpr of 
   collapsed: [236, 34, 1084, 100, 2],
   projects: [236, 34, 1084, 240, 2],
   menu: [236, 34, 780, 470, 2],
-  settings: [700, 34, 620, 330, 2],
+  settings: [700, 34, 620, 432, 2],
 };
 const jobs = [];
 for (const [kind, [x, y, w, h, dpr]] of Object.entries(CROPS))

@@ -27,6 +27,8 @@
 同时开着四五个对话的时候，我老是在侧栏里上下翻，找一分钟前还开着的那个。它现在以 [CodexHost](https://github.com/BytePioneer-AI/codex-host) 插件为主，新功能都先做在 CodexHost（桌面版和网页版）里；Codex 桌面版照常可用并保持更新。`/Applications` 里的东西一样都不改。
 
 > [!NOTE]
+> **1.14 新功能：Codex 标签栏改名叫鸭塘标签（TabPond）了。**把小岛里打开过的子对话往上拖，它就成了第一层的标签。拆成独立窗口在新版 CodexHost 里修好了，macOS 和 Windows 桌面版直接开原生窗口。建议用 CodexHost 0.69.0 或更新的版本。
+>
 > **1.13 新功能：子对话搬进了小岛。**以前在 CodexHost 里，一个对话委派出去或交接出去的子对话，会在标签栏下面多占一整行。现在它们收在一个毛玻璃小岛里：小岛挂在父标签正下方，浮在对话上面，标签栏始终只有一行高，下面的对话也不会被往下推。还没打开的子对话，在小岛左端叠成一摞 Agent 头像。不点父标签上的数字，小岛就不出来。[详见下文](#子对话)。
 >
 > 拖动也重写了：松手时标签直接落位，不会冲过头；项目组整组一起移动；其他标签还没滑完时再抓一个标签，它们会从当前位置接着滑。CodexHost 网页版里，右键项目组多了「在此项目中新建对话」。每个 [Release](https://github.com/yuanruoyu515/tabpond/releases/latest) 都附带插件 zip 和独立安装包。
@@ -129,7 +131,7 @@ Codex 桌面版不告诉标签栏哪个对话是谁的子对话，所以那里�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/settings-zh-dark.png">
-    <img alt="点 + 左边的小鸭子打开的标签栏设置：按项目分组、显示 Agent 图标、⌘1–⌘9 快捷键、拖出开新窗口四个开关都开着，语言选的是跟随应用" src="assets/settings-zh.png" width="600">
+    <img alt="点 + 左边的小鸭子打开的标签栏设置：按项目分组、显示 Agent 图标、⌘1–⌘9 快捷键、拖出开新窗口四个开关都开着，语言选的是跟随应用，最下面是作者的 GitHub 和 Threads 链接" src="assets/settings-zh.png" width="600">
   </picture>
 </p>
 
