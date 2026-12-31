@@ -1,6 +1,6 @@
 <a href="https://github.com/BytePioneer-AI/codex-host"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-  <img alt="TabPond（鸭塘标签）：项目名和一句介绍，旁边是标签栏的截图，子对话小岛开着，还没打开的子对话列表也展开了；另有 TabPond 小鸭子和 works with CodexHost 徽章（点击打开 CodexHost）" src="assets/banner-light.png">
+  <img alt="TabPond：项目名和一句介绍，旁边是标签栏的截图，子对话小岛开着，还没打开的子对话列表也展开了；另有 TabPond 小鸭子和 works with CodexHost 徽章（点击打开 CodexHost）" src="assets/banner-light.png">
 </picture></a>
 
 <p align="center">
@@ -22,12 +22,12 @@
 
 <br>
 
-**鸭塘标签**（TabPond，原名 Codex 标签栏 / Codex Tabs）在对话上方加了一排浏览器那样的标签，每个标签上带着这个对话的 Agent logo：Codex、Claude Code、DeepSeek、WorkBuddy 等等。
+**TabPond**（原名 Codex 标签栏 / Codex Tabs）在对话上方加了一排浏览器那样的标签，每个标签上带着这个对话的 Agent logo：Codex、Claude Code、DeepSeek、WorkBuddy 等等。
 
 同时开着四五个对话的时候，我老是在侧栏里上下翻，找一分钟前还开着的那个。它现在以 [CodexHost](https://github.com/BytePioneer-AI/codex-host) 插件为主，新功能都先做在 CodexHost（桌面版和网页版）里；Codex 桌面版照常可用并保持更新。`/Applications` 里的东西一样都不改。
 
 > [!NOTE]
-> **1.14 新功能：Codex 标签栏改名叫鸭塘标签（TabPond）了。**把小岛里打开过的子对话往上拖，它就成了第一层的标签。拆成独立窗口在新版 CodexHost 里修好了，macOS 和 Windows 桌面版直接开原生窗口。建议用 CodexHost 0.69.0 或更新的版本。
+> **1.14 新功能：Codex 标签栏改名叫 TabPond 了。**把小岛里打开过的子对话往上拖，它就成了第一层的标签。拆成独立窗口在新版 CodexHost 里修好了，macOS 和 Windows 桌面版直接开原生窗口。建议用 CodexHost 0.69.0 或更新的版本。
 >
 > **1.13 新功能：子对话搬进了小岛。**以前在 CodexHost 里，一个对话委派出去或交接出去的子对话，会在标签栏下面多占一整行。现在它们收在一个毛玻璃小岛里：小岛挂在父标签正下方，浮在对话上面，标签栏始终只有一行高，下面的对话也不会被往下推。还没打开的子对话，在小岛左端叠成一摞 Agent 头像。不点父标签上的数字，小岛就不出来。[详见下文](#子对话)。
 >
@@ -181,7 +181,7 @@ Codex 桌面版不告诉标签栏哪个对话是谁的子对话，所以那里�
     <th width="33%"><img src="assets/icons/lightning.svg" width="22" height="22"><br>我不用 CodexHost</th>
   </tr>
   <tr>
-    <td valign="top"><sub>在 CodexHost 插件市场装 <b>鸭塘标签</b>（英文界面搜 <b>TabPond</b>）。CodexHost 桌面版、网页版和 Codex 桌面版都能用。</sub><br><br><a href="#装成-codexhost-插件">插件市场 ↓</a></td>
+    <td valign="top"><sub>在 CodexHost 插件市场装 <b>TabPond</b>。CodexHost 桌面版、网页版和 Codex 桌面版都能用。</sub><br><br><a href="#装成-codexhost-插件">插件市场 ↓</a></td>
     <td valign="top"><sub>下载 <a href="https://github.com/yuanruoyu515/tabpond/releases/latest/download/chatgpt-codex-tabs.zip"><code>chatgpt-codex-tabs.zip</code></a>，在 CodexHost 里导入。</sub><br><br><a href="#装成-codexhost-插件">导入 zip ↓</a></td>
     <td valign="top"><sub>用一个后台脚本，单独给 Codex 桌面版加上标签栏。</sub><br><br><a href="#不用-codexhost独立安装">独立安装 ↓</a></td>
   </tr>
@@ -207,7 +207,7 @@ Codex 桌面版不告诉标签栏哪个对话是谁的子对话，所以那里�
 
 ### <img src="assets/icons/number-circle-one.svg" width="20" height="20" align="top"> 装成 CodexHost 插件
 
-1. **从插件市场装：**打开插件中心（CodexHost 桌面版和网页版是左侧的「插件」，Codex 桌面版是「设置 → 插件」），搜 **鸭塘标签**（或 **TabPond**），安装。
+1. **从插件市场装：**打开插件中心（CodexHost 桌面版和网页版是左侧的「插件」，Codex 桌面版是「设置 → 插件」），搜 **TabPond**，安装。
 2. **或者用 Release 里的包：**下载 [`chatgpt-codex-tabs.zip`](https://github.com/yuanruoyu515/tabpond/releases/latest/download/chatgpt-codex-tabs.zip)，在插件中心点「导入插件」，选这个 zip。
 
 装好就能用。在插件中心关掉它，标签栏马上消失。在 Codex 桌面版里，App 要由 CodexHost 启动才会有标签栏；想从 Dock 直接打开也有，再装 [codexhost-auto-launch](#从-dock-打开-codex-app)。
@@ -285,7 +285,7 @@ python3 install.py
 
 ## <img src="assets/icons/stethoscope.svg" width="22" height="22" align="top"> 排查
 
-**插件：**CodexHost 里没有标签栏？先看插件中心里 **鸭塘标签**（**TabPond**）有没有打开。在 Codex 桌面版里，App 必须是由 CodexHost 启动的。
+**插件：**CodexHost 里没有标签栏？先看插件中心里 **TabPond**有没有打开。在 Codex 桌面版里，App 必须是由 CodexHost 启动的。
 
 **独立脚本：**运行 `python3 doctor.py`，看第一行 `[!!]`。
 
@@ -299,7 +299,7 @@ python3 install.py
 
 ## <img src="assets/icons/trash.svg" width="22" height="22" align="top"> 卸载
 
-**插件：**在 CodexHost 插件中心里移除 **鸭塘标签**（**TabPond**）。
+**插件：**在 CodexHost 插件中心里移除 **TabPond**。
 
 **独立脚本：**
 

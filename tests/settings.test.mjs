@@ -1197,7 +1197,8 @@ test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible cl
     langSel.value = 'zh-CN'; langSel.dispatchEvent({ type: 'change', bubbles: true });
     assert.equal(scIn.checked, false);
     assert.equal(langSel.value, 'zh-CN');
-    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, '标签栏设置');
+    assert.equal(env.doc.querySelector('.rt-settings').getAttribute('aria-label'), '标签栏设置');
+    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, 'TabPond');
     // Simultaneous storage READ + WRITE failure: toggling dragToPopout MUST revert only dragToPopout
     // from the pre-edit in-memory snapshot, NEVER resetting shortcuts or language!
     const popIn = prefsEl.querySelector('#rt-pref-dragToPopout');
@@ -1207,12 +1208,12 @@ test('Should-fix 2, 3, 4, 6: A1,B1,A2,U,B2 drag preserves flat order, visible cl
     assert.equal(popIn.checked, true, 'failed switch reverted to pre-edit snapshot');
     assert.equal(scIn.checked, false, 'unrelated shortcuts setting preserved despite read+write failure');
     assert.equal(langSel.value, 'zh-CN', 'unrelated language setting preserved despite read+write failure');
-    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, '标签栏设置');
+    assert.equal(env.doc.querySelector('.rt-settings').getAttribute('aria-label'), '标签栏设置');
     // Changing language during simultaneous read+write failure also restores pre-edit snapshot cleanly.
     langSel.value = 'en'; langSel.dispatchEvent({ type: 'change', bubbles: true });
     assert.equal(langSel.value, 'zh-CN', 'failed language change reverted to snapshot');
     assert.equal(scIn.checked, false);
-    assert.equal(prefsEl.querySelector('.rt-prefs-title').textContent, '标签栏设置');
+    assert.equal(env.doc.querySelector('.rt-settings').getAttribute('aria-label'), '标签栏设置');
     env.setStorageDown(false);
     // Reset language back to auto before cross-window storage test below.
     langSel.value = 'auto'; langSel.dispatchEvent({ type: 'change', bubbles: true });

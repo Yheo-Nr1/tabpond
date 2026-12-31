@@ -1538,7 +1538,7 @@
   prefsEl.append(prefsHead, prefsGroup1, prefsGroup2, prefsGroup3, authorBox);
   const prefItems = () => [...prefsEl.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled), a[href]')].filter(el => !el.closest('[hidden]'));
   function fillPrefs() {
-    prefsTitle.textContent = str.settings;
+    prefsTitle.textContent = 'TabPond';
     for (const k of ['groupByProject', 'showAgentIcons', 'shortcuts', 'dragToPopout']) {
       prefLabels[k].textContent = str[k];
       prefControls[k].checked = !!prefs[k];
@@ -1554,7 +1554,7 @@
   function placePrefs() {
     if (prefsEl.hidden) return;
     const br = settingsBtn.getBoundingClientRect(), pr = prefsEl.getBoundingClientRect();
-    const w = pr.width || 272, h = pr.height || 240, gap = 6;
+    const w = pr.width || 288, h = pr.height || 240, gap = 6;
     const left = Math.max(8, Math.min(br.right - w, innerWidth - w - 8));
     const below = br.bottom + gap + h <= innerHeight - 8 || br.top - gap - h < 8;
     const top = below ? Math.min(br.bottom + gap, Math.max(8, innerHeight - h - 8)) : Math.max(8, br.top - gap - h);
